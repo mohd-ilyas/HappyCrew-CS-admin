@@ -1,0 +1,266 @@
+import { useEffect, useMemo, useState } from 'react';
+import Header from './components/Header';
+import Sidebar from './components/Sidebar';
+import LoginPage from './pages/LoginPage';
+import LandingPage from './pages/LandingPage';
+import TicketTrackerPage from './pages/TicketTrackerPage';
+import TicketHistoryPage from './pages/TicketHistoryPage';
+import KycTrackerPage from './pages/KycTrackerPage';
+import KycHistoryPage from './pages/KycHistoryPage';
+import CrewDataPage from './pages/CrewDataPage';
+import TravelsPage from './pages/TravelsPage';
+import PlaceholderPage from './pages/PlaceholderPage';
+import { SESSION_STORAGE_KEY } from './data/csMockData';
+import {
+  closeTicket,
+  createTravel,
+  getCrew,
+  getKycQueue,
+  getTickets,
+  getTravels,
+  replyTicket,
+  submitKycDecision,
+  toggleCrewStatus,
+  toggleTravelStatus,
+} from './services/csApi';
+
+function readStoredSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+const PLACEHOLDER_META = {
+  'user-data': {
+    num: '05',
+    label: 'User Data',
+    description: 'Customer rider directory, trip logs, and account moderation queue.',
+    plannedEndpoint: 'GET /api/cs/users • PATCH /api/cs/users/:userId/status',
+  },
+  announcements: {
+    num: '08',
+    label: 'Announcements',
+    description: 'Broadcast operational alerts and policy updates to Crew and Travels.',
+    plannedEndpoint: 'GET /api/cs/announcements • POST /api/cs/announcements',
+  },
+  help: {
+    num: '09',
+    label: 'Help',
+    description: 'CS escalation playbooks, SLA guidelines, and internal SOP references.',
+    plannedEndpoint: 'GET /api/cs/help/sops',
+  },
+};
+
+export default function App() {
+  const [session, setSession] = useState(readStoredSession);
+  const [activeTab, setActiveTab] = useState('overview');
+  const [loading, setLoading] = useState(false);
+
+  const [tickets, setTickets] = useState([]);
+  const [kycRecords, setKycRecords] = useState([]);
+  const [crewList, setCrewList] = useState([]);
+  const [travelsList, setTravelsList] = useState([]);
+
+  useEffect(() => {
+    if (!session) return;
+    let cancelled = false;
+
+    async function loadDashboardData() {
+      setLoading(true);
+      try {
+        const [ticketsData, kycData, crewData, travelsData] = await Promise.all([
+          getTickets(),
+          getKycQueue(),
+          getCrew(),
+          getTravels(),
+        ]);
+        if (!cancelled) {
+          setTickets(ticketsData);
+          setKycRecords(kycData);
+          setCrewList(crewData);
+          setTravelsList(travelsData);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadDashboardData();
+    return () => {
+      cancelled = true;
+    };
+  }, [session]);
+
+  const openTickets = useMemo(
+    () => tickets.filter((t) => t.status === 'OPEN'),
+    [tickets]
+  );
+  const closedTickets = useMemo(
+    () => tickets.filter((t) => t.status === 'CLOSED'),
+    [tickets]
+  );
+  const pendingKyc = useMemo(
+    () => kycRecords.filter((k) => k.status === 'PENDING'),
+    [kycRecords]
+  );
+  const historyKyc = useMemo(
+    () => kycRecords.filter((k) => k.status !== 'PENDING'),
+    [kycRecords]
+  );
+
+  function handleLogin(newSession) {
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(newSession));
+    } catch {
+      // Ignore storage quota errors
+    }
+    setSession(newSession);
+    setActiveTab('overview');
+  }
+
+  function handleLogout() {
+    try {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setSession(null);
+    setActiveTab('overview');
+  }
+
+  async function handleReplyTicket(id, text) {
+    const updated = await replyTicket(id, text, 'SUPPORT');
+    setTickets((prev) => prev.map((t) => (t.id === id ? updated : t)));
+  }
+
+  async function handleCloseTicket(id) {
+    const updated = await closeTicket(id);
+    setTickets((prev) => prev.map((t) => (t.id === id ? updated : t)));
+  }
+
+  async function handleKycDecision(id, status, reason = '') {
+    const updated = await submitKycDecision(id, {
+      status,
+      reason,
+      reviewedBy: session?.username || 'CS ADMIN',
+    });
+    setKycRecords((prev) => prev.map((k) => (k.id === id ? updated : k)));
+  }
+
+  async function handleToggleCrewStatus(crewId) {
+    const updated = await toggleCrewStatus(crewId);
+    setCrewList((prev) => prev.map((c) => (c.crewId === crewId ? updated : c)));
+  }
+
+  async function handleCreateTravel(payload) {
+    const created = await createTravel(payload);
+    setTravelsList((prev) => [created, ...prev]);
+  }
+
+  async function handleToggleTravelStatus(travelId) {
+    const updated = await toggleTravelStatus(travelId);
+    setTravelsList((prev) =>
+      prev.map((tr) => (tr.travelId === travelId ? updated : tr))
+    );
+  }
+
+  if (!session) {
+    return <LoginPage onLogin={handleLogin} />;
+  }
+
+  return (
+    <div className="min-h-screen bg-white text-black font-sans flex flex-col selection:bg-black selection:text-white">
+      <Header
+        adminName={session.username}
+        onNavigateHome={() => setActiveTab('overview')}
+        onLogout={handleLogout}
+      />
+
+      {/* Compact Hero Banner */}
+      <section className="border-b-2 border-black py-3 px-4 text-center bg-neutral-50">
+        <h1 className="text-xl lg:text-2xl font-black tracking-tight uppercase leading-tight">
+          TAKE A LOOK OF WHAT&apos;S HAPPENING AROUND
+        </h1>
+      </section>
+
+      {/* Desktop Workspace */}
+      <div className="flex-1 flex min-w-0">
+        <Sidebar
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          openTicketsCount={openTickets.length}
+          pendingKycCount={pendingKyc.length}
+        />
+
+        <main className="flex-1 min-w-0 p-3 lg:p-4 overflow-x-auto bg-white">
+          {loading && tickets.length === 0 ? (
+            <div className="border border-black p-4 font-mono text-xs font-bold uppercase">
+              LOADING PORTAL DATA...
+            </div>
+          ) : (
+            <>
+              {activeTab === 'overview' && (
+                <LandingPage
+                  openTicketsCount={openTickets.length}
+                  pendingKycCount={pendingKyc.length}
+                  totalCrewCount={crewList.length}
+                  travelsCount={travelsList.length}
+                  onNavigate={setActiveTab}
+                />
+              )}
+
+              {activeTab === 'ticket-tracker' && (
+                <TicketTrackerPage
+                  tickets={openTickets}
+                  onReplyTicket={handleReplyTicket}
+                  onCloseTicket={handleCloseTicket}
+                />
+              )}
+
+              {activeTab === 'ticket-history' && (
+                <TicketHistoryPage tickets={closedTickets} />
+              )}
+
+              {activeTab === 'kyc-tracker' && (
+                <KycTrackerPage
+                  records={pendingKyc}
+                  onKycDecision={handleKycDecision}
+                />
+              )}
+
+              {activeTab === 'kyc-history' && (
+                <KycHistoryPage records={historyKyc} />
+              )}
+
+              {activeTab === 'crew-data' && (
+                <CrewDataPage
+                  crewList={crewList}
+                  onToggleStatus={handleToggleCrewStatus}
+                />
+              )}
+
+              {activeTab === 'travels' && (
+                <TravelsPage
+                  travelsList={travelsList}
+                  onCreateTravel={handleCreateTravel}
+                  onToggleStatus={handleToggleTravelStatus}
+                />
+              )}
+
+              {PLACEHOLDER_META[activeTab] && (
+                <PlaceholderPage {...PLACEHOLDER_META[activeTab]} />
+              )}
+            </>
+          )}
+        </main>
+      </div>
+
+      <footer className="border-t-2 border-black py-2 px-4 text-center font-mono text-[10px] uppercase tracking-wider bg-neutral-50">
+        All Rights Reserved with EvoRES Technology LLP
+      </footer>
+    </div>
+  );
+}
