@@ -393,14 +393,16 @@ export default function KycTrackerPage({ records, setRecords }) {
               )}
 
               <div className="border border-black p-3 space-y-3">
-                <DocPreview onPreview={setPreviewImage} label="Profile Photo Live Image" src={bankModal.profilePhotoUrl} />
                 <Field label="UPI ID [For PayOuts]" value={bankModal.upiId} />
 
                 <div className="pt-2 border-t border-black/20 space-y-2.5">
                   <div className="text-[10px] font-bold uppercase text-neutral-600">
                     Bank Account Details
                   </div>
-                  <Field label="Bank Holder Name" value={bankModal.bankHolderName} />
+                  <Field
+                    label="Bank Holder Name"
+                    value={bankModal.bankHolderName || bankModal.accountHolderName}
+                  />
                   <Field label="Account Number" value={bankModal.accountNumber} />
                   <div className="grid grid-cols-2 gap-2.5">
                     <Field label="IFSC Code" value={bankModal.ifscCode} />
