@@ -72,7 +72,7 @@ model DriverProfile {
   crewId           String?          @unique @map("crew_id")
   fullName         String           @map("full_name")
   mobile           String           @unique
-  email            String           @unique
+  email            String?          @unique
   username         String           @unique
   gender           Gender?
   dob              DateTime?        @db.Date
