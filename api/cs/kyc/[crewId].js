@@ -1,0 +1,122 @@
+import prisma from '../../_lib/prisma.js';
+import { setCors, sendError } from '../../_lib/cors.js';
+import { DRIVER_FULL_INCLUDE, findDriverByIdOrCrewId } from '../../_lib/driverLookup.js';
+import { mapDriverToKycRecord, resolveDocUrlsMap } from '../../_lib/mappers.js';
+
+export default async function handler(req, res) {
+  if (setCors(req, res)) return;
+
+  const { crewId } = req.query || {};
+  if (!crewId) return sendError(res, 400, 'crewId is required');
+
+  try {
+    const driver = await findDriverByIdOrCrewId(String(crewId));
+    if (!driver) return sendError(res, 404, `Driver not found for ${crewId}`);
+
+    if (req.method === 'GET') {
+      const signedUrlMap = await resolveDocUrlsMap(driver.documents || []);
+      return res.status(200).json({
+        ok: true,
+        record: mapDriverToKycRecord(driver, signedUrlMap),
+      });
+    }
+
+    if (req.method === 'PATCH') {
+      const { section, status } = req.body || {};
+      const isApproved = status === 'APPROVED';
+      const isRejected = status === 'REJECTED';
+
+      if (section === 'personal' && driver.kyc) {
+        await prisma.driverKyc.update({
+          where: { driverId: driver.id },
+          data: { verified: isApproved },
+        });
+        await prisma.driverDocument.updateMany({
+          where: {
+            driverId: driver.id,
+            field: {
+              in: [
+                'aadhaar_front',
+                'aadhaar_back',
+                'pan_front',
+                'pan_back',
+                'driving_license_front',
+                'driving_license_back',
+                'police_noc',
+                'profile_photo',
+              ],
+            },
+          },
+          data: { verified: isApproved },
+        });
+      } else if (section === 'bank' && driver.bank) {
+        await prisma.driverBankDetails.update({
+          where: { driverId: driver.id },
+          data: { locked: isApproved },
+        });
+      } else if (section === 'vehicle') {
+        await prisma.driverDocument.updateMany({
+          where: {
+            driverId: driver.id,
+            field: {
+              in: [
+                'vehicle_rc',
+                'fitness_certificate',
+                'insurance_document',
+                'pucc_document',
+                'permit_document',
+                'vehicle_front',
+                'vehicle_back',
+                'vehicle_left',
+                'vehicle_right',
+                'vehicle_with_rider',
+                'number_plate_photo',
+                'rental_agreement',
+              ],
+            },
+          },
+          data: { verified: isApproved },
+        });
+      }
+
+      // Refresh driver to compute overall onboardingStatus
+      const refreshed = await prisma.driverProfile.findUnique({
+        where: { id: driver.id },
+        include: DRIVER_FULL_INCLUDE,
+      });
+
+      let nextOnboarding = refreshed.onboardingStatus;
+      if (isRejected) {
+        nextOnboarding = 'rejected';
+      } else if (!section && isApproved) {
+        nextOnboarding = 'approved';
+      } else {
+        const kycDone = !refreshed.kyc || refreshed.kyc.verified;
+        const bankDone = !refreshed.bank || refreshed.bank.locked;
+        const rcDoc = (refreshed.documents || []).find((d) => d.field === 'vehicle_rc');
+        const vehicleDone = !rcDoc || rcDoc.verified;
+        if (kycDone && bankDone && vehicleDone && isApproved) {
+          nextOnboarding = 'approved';
+        } else if (refreshed.onboardingStatus === 'draft') {
+          nextOnboarding = 'pending_verification';
+        }
+      }
+
+      const finalDriver = await prisma.driverProfile.update({
+        where: { id: driver.id },
+        data: { onboardingStatus: nextOnboarding },
+        include: DRIVER_FULL_INCLUDE,
+      });
+
+      const signedUrlMap = await resolveDocUrlsMap(finalDriver.documents || []);
+      return res.status(200).json({
+        ok: true,
+        record: mapDriverToKycRecord(finalDriver, signedUrlMap),
+      });
+    }
+
+    return sendError(res, 405, 'Method not allowed');
+  } catch (err) {
+    return sendError(res, 500, 'KYC endpoint error', err.message);
+  }
+}

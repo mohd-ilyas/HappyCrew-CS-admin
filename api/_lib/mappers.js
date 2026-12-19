@@ -1,0 +1,275 @@
+import { createClient } from '@supabase/supabase-js';
+
+let supabaseAdmin = null;
+function getSupabaseAdmin() {
+  if (supabaseAdmin) return supabaseAdmin;
+  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (!url || !serviceKey) return null;
+  supabaseAdmin = createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  return supabaseAdmin;
+}
+
+function formatDate(value) {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function buildPublicDocUrl(storagePath) {
+  if (!storagePath) return '';
+  if (storagePath.startsWith('http://') || storagePath.startsWith('https://')) {
+    return storagePath;
+  }
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+  const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'driver-documents';
+  if (!supabaseUrl) return storagePath;
+  const cleanBase = supabaseUrl.replace(/\/+$/, '');
+  const cleanPath = storagePath.replace(/^\/+/, '');
+  return `${cleanBase}/storage/v1/object/public/${bucket}/${cleanPath}`;
+}
+
+export async function resolveDocUrlsMap(documents = []) {
+  const urlMap = {};
+  const pathsToSign = [];
+
+  for (const doc of documents) {
+    if (!doc?.storagePath) continue;
+    if (doc.storagePath.startsWith('http://') || doc.storagePath.startsWith('https://')) {
+      urlMap[doc.storagePath] = doc.storagePath;
+    } else {
+      const cleanPath = doc.storagePath.replace(/^\/+/, '');
+      pathsToSign.push(cleanPath);
+      urlMap[doc.storagePath] = buildPublicDocUrl(doc.storagePath);
+    }
+  }
+
+  const admin = getSupabaseAdmin();
+  const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'driver-documents';
+  if (admin && pathsToSign.length > 0) {
+    try {
+      const { data } = await admin.storage.from(bucket).createSignedUrls(pathsToSign, 3600);
+      if (Array.isArray(data)) {
+        for (const item of data) {
+          if (item?.path && item?.signedUrl) {
+            urlMap[item.path] = item.signedUrl;
+            urlMap[`/${item.path}`] = item.signedUrl;
+          }
+        }
+      }
+    } catch {
+      // Fallback to public URLs already populated in urlMap
+    }
+  }
+
+  return urlMap;
+}
+
+export function mapOnboardingToAdminStatus(onboardingStatus) {
+  switch (onboardingStatus) {
+    case 'approved':
+      return 'APPROVED';
+    case 'rejected':
+      return 'REJECTED';
+    case 'pending_verification':
+    case 'draft':
+    default:
+      return 'PENDING';
+  }
+}
+
+export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
+  const docsByField = {};
+  for (const doc of driver.documents || []) {
+    const resolvedUrl = signedUrlMap[doc.storagePath] || buildPublicDocUrl(doc.storagePath);
+    docsByField[doc.field] = {
+      ...doc,
+      url: resolvedUrl,
+    };
+  }
+
+  const primaryVehicle = (driver.vehicles || [])[0] || null;
+  const overallStatus = mapOnboardingToAdminStatus(driver.onboardingStatus);
+
+  const personalStatus = driver.kyc?.verified
+    ? 'APPROVED'
+    : driver.onboardingStatus === 'rejected'
+      ? 'REJECTED'
+      : 'PENDING';
+
+  const bankStatus = driver.bank?.locked
+    ? 'APPROVED'
+    : driver.onboardingStatus === 'rejected'
+      ? 'REJECTED'
+      : 'PENDING';
+
+  const vehicleDocsVerified =
+    Boolean(primaryVehicle) &&
+    Boolean(docsByField.vehicle_rc?.verified || driver.onboardingStatus === 'approved');
+
+  const vehicleStatus = vehicleDocsVerified
+    ? 'APPROVED'
+    : driver.onboardingStatus === 'rejected'
+      ? 'REJECTED'
+      : 'PENDING';
+
+  const crewKey = driver.crewId || driver.id;
+
+  return {
+    id: driver.id,
+    kycId: `KYC-${crewKey.slice(0, 8).toUpperCase()}`,
+    crewId: crewKey,
+    driverId: driver.id,
+    fullName: (driver.fullName || '').toUpperCase(),
+    mobile: driver.mobile || '',
+    email: driver.email || '',
+    username: driver.username || '',
+    gender: driver.gender || null,
+    dob: driver.dob ? formatDate(driver.dob) : null,
+    languages: driver.languages || [],
+    referralCode: driver.referralCode || null,
+    serviceOption: driver.serviceOption || null,
+    serviceTier: driver.serviceTier || null,
+    onboardingStatus: driver.onboardingStatus,
+    isOnline: Boolean(driver.isOnline),
+    status: overallStatus,
+    personalStatus,
+    bankStatus,
+    vehicleStatus,
+    accountStatus: driver.onboardingStatus === 'rejected' ? 'BLOCKED' : 'ACTIVE',
+    reviewedAt: driver.updatedAt ? formatDate(driver.updatedAt) : null,
+    personalKyc: {
+      aadhaarNumber: driver.kyc?.aadhaarNumber || '—',
+      panNumber: driver.kyc?.panNumber || '—',
+      dlNumber: driver.kyc?.drivingLicenseNumber || '—',
+      policeNocStatus: docsByField.police_noc?.verified ? 'VERIFIED' : 'PENDING CHECK',
+      aadhaarFrontUrl: docsByField.aadhaar_front?.url || '',
+      aadhaarBackUrl: docsByField.aadhaar_back?.url || '',
+      panFrontUrl: docsByField.pan_front?.url || '',
+      panBackUrl: docsByField.pan_back?.url || '',
+      dlFrontUrl: docsByField.driving_license_front?.url || '',
+      dlBackUrl: docsByField.driving_license_back?.url || '',
+      profilePhotoUrl: docsByField.profile_photo?.url || '',
+      policeNocUrl: docsByField.police_noc?.url || '',
+    },
+    bankKyc: {
+      upiId: driver.bank?.upiId || '—',
+      accountHolderName: driver.bank?.accountHolderName || '—',
+      accountNumber: driver.bank?.accountNumber || '—',
+      ifscCode: driver.bank?.ifscCode || '—',
+      bankName: driver.bank?.bankName || '—',
+      branchName: driver.bank?.branchName || '—',
+      locked: Boolean(driver.bank?.locked),
+    },
+    vehicleKyc: primaryVehicle
+      ? {
+          vehicleId: primaryVehicle.id,
+          vehicleType: primaryVehicle.category || '—',
+          ownershipType: primaryVehicle.ownershipType || '—',
+          regNumber: primaryVehicle.rcNumber || '—',
+          chassisNumber: primaryVehicle.chassisNumber || '—',
+          model:
+            [primaryVehicle.brandName, primaryVehicle.bikeModel || primaryVehicle.carCategory || primaryVehicle.autoType]
+              .filter(Boolean)
+              .join(' ') || '—',
+          fitnessCertStatus: docsByField.fitness_certificate?.verified ? 'VERIFIED' : 'PENDING',
+          insuranceStatus: primaryVehicle.insuranceExpiryDate
+            ? `EXPIRES ${formatDate(primaryVehicle.insuranceExpiryDate)}`
+            : '—',
+          puccNumber: primaryVehicle.puccNumber || '—',
+          permitNumber: primaryVehicle.permitNumber || '—',
+          rcUrl: docsByField.vehicle_rc?.url || '',
+          insuranceUrl: docsByField.insurance_document?.url || '',
+          puccUrl: docsByField.pucc_document?.url || '',
+          permitUrl: docsByField.permit_document?.url || '',
+          vehicleFrontUrl: docsByField.vehicle_front?.url || '',
+          vehicleBackUrl: docsByField.vehicle_back?.url || '',
+        }
+      : {
+          vehicleType: '—',
+          regNumber: '—',
+          model: '—',
+          fitnessCertStatus: 'PENDING',
+          insuranceStatus: '—',
+          rcUrl: '',
+        },
+    documents: (driver.documents || []).map((doc) => ({
+      ...doc,
+      url: signedUrlMap[doc.storagePath] || buildPublicDocUrl(doc.storagePath),
+    })),
+    vehicles: driver.vehicles || [],
+  };
+}
+
+export function mapDriverToCrewRow(driver) {
+  const crewKey = driver.crewId || driver.id;
+  const vehicleCount = (driver.vehicles || []).length;
+  const kycStatus = mapOnboardingToAdminStatus(driver.onboardingStatus);
+
+  return {
+    id: driver.id,
+    crewId: crewKey,
+    joinedOn: formatDate(driver.createdAt),
+    fullName: (driver.fullName || '').toUpperCase(),
+    number: driver.mobile || '',
+    email: driver.email || '',
+    username: driver.username || '',
+    noOfVehicles: vehicleCount,
+    vehiclesKyc: kycStatus === 'APPROVED' ? 'VERIFIED' : kycStatus,
+    referredBy: driver.referralCode || 'DIRECT',
+    referredTo: '—',
+    status: driver.onboardingStatus === 'rejected' ? 'BLOCKED' : 'ACTIVE',
+    onboardingStatus: driver.onboardingStatus,
+    isOnline: Boolean(driver.isOnline),
+    serviceOption: driver.serviceOption || null,
+    serviceTier: driver.serviceTier || null,
+  };
+}
+
+export function mapVehicleToCrewVehicle(vehicle, documents = [], signedUrlMap = {}) {
+  const docsByField = {};
+  for (const doc of documents) {
+    docsByField[doc.field] = signedUrlMap[doc.storagePath] || buildPublicDocUrl(doc.storagePath);
+  }
+
+  return {
+    vehicleId: vehicle.id,
+    driverId: vehicle.driverId,
+    category: vehicle.category,
+    ownershipType: vehicle.ownershipType,
+    ownerConsent: vehicle.ownerConsent,
+    rcNumber: vehicle.rcNumber || '—',
+    chassisNumber: vehicle.chassisNumber || '—',
+    makerClass: vehicle.makerClass || '—',
+    brandName: vehicle.brandName || '—',
+    model: vehicle.bikeModel || vehicle.carCategory || vehicle.autoType || '—',
+    vehicleColor: vehicle.vehicleColor || '—',
+    fuelType: vehicle.fuelType || '—',
+    acAvailable: vehicle.acAvailable || '—',
+    passengerCapacity: vehicle.passengerCapacity || '—',
+    registrationState: vehicle.registrationState || '—',
+    insuranceProvider: vehicle.insuranceProvider || '—',
+    insurancePolicyNumber: vehicle.insurancePolicyNumber || '—',
+    insuranceExpiryDate: formatDate(vehicle.insuranceExpiryDate),
+    puccNumber: vehicle.puccNumber || '—',
+    puccExpiryDate: formatDate(vehicle.puccExpiryDate),
+    permitNumber: vehicle.permitNumber || '—',
+    permitExpiryDate: formatDate(vehicle.permitExpiryDate),
+    ownerName: vehicle.ownerName || '—',
+    ownerMobile: vehicle.ownerMobile || '—',
+    rentalAgencyName: vehicle.rentalAgencyName || '—',
+    rcUrl: docsByField.vehicle_rc || '',
+    insuranceUrl: docsByField.insurance_document || '',
+    puccUrl: docsByField.pucc_document || '',
+    permitUrl: docsByField.permit_document || '',
+    status: 'PENDING',
+    reason: '',
+  };
+}

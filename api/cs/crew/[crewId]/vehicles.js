@@ -1,0 +1,57 @@
+import prisma from '../../../_lib/prisma.js';
+import { setCors, sendError } from '../../../_lib/cors.js';
+import { findDriverByIdOrCrewId } from '../../../_lib/driverLookup.js';
+import { mapVehicleToCrewVehicle, resolveDocUrlsMap } from '../../../_lib/mappers.js';
+
+export default async function handler(req, res) {
+  if (setCors(req, res)) return;
+
+  const { crewId } = req.query || {};
+  if (!crewId) return sendError(res, 400, 'crewId is required');
+
+  try {
+    const driver = await findDriverByIdOrCrewId(String(crewId));
+    if (!driver) return sendError(res, 404, 'Crew member not found');
+
+    if (req.method === 'GET') {
+      const signedUrlMap = await resolveDocUrlsMap(driver.documents || []);
+      const vehicles = (driver.vehicles || []).map((v) =>
+        mapVehicleToCrewVehicle(v, driver.documents || [], signedUrlMap)
+      );
+      return res.status(200).json({ ok: true, vehicles });
+    }
+
+    if (req.method === 'PATCH') {
+      const { vehicleId, status, reason = '' } = req.body || {};
+      const vehicle = (driver.vehicles || []).find((v) => v.id === vehicleId);
+      if (!vehicle) return sendError(res, 404, 'Vehicle not found');
+
+      const verified = status === 'APPROVED';
+      await prisma.driverDocument.updateMany({
+        where: {
+          driverId: driver.id,
+          field: {
+            in: [
+              'vehicle_rc',
+              'insurance_document',
+              'pucc_document',
+              'permit_document',
+              'fitness_certificate',
+            ],
+          },
+        },
+        data: { verified },
+      });
+
+      const signedUrlMap = await resolveDocUrlsMap(driver.documents || []);
+      const mapped = mapVehicleToCrewVehicle(vehicle, driver.documents || [], signedUrlMap);
+      mapped.status = status;
+      mapped.reason = reason;
+      return res.status(200).json({ ok: true, vehicle: mapped });
+    }
+
+    return sendError(res, 405, 'Method not allowed');
+  } catch (err) {
+    return sendError(res, 500, 'Crew vehicles endpoint error', err.message);
+  }
+}

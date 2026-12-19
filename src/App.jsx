@@ -11,6 +11,7 @@ import CrewDataPage from './pages/CrewDataPage';
 import TravelsPage from './pages/TravelsPage';
 import PlaceholderPage from './pages/PlaceholderPage';
 import { SESSION_STORAGE_KEY } from './data/csMockData';
+import { subscribeToDriverRealtime } from './lib/realtime';
 import {
   closeTicket,
   createTravel,
@@ -71,17 +72,17 @@ export default function App() {
     async function loadDashboardData() {
       setLoading(true);
       try {
-        const [ticketsData, kycData, crewData, travelsData] = await Promise.all([
+        const [ticketsRes, kycRes, crewRes, travelsRes] = await Promise.allSettled([
           getTickets(),
           getKycQueue(),
           getCrew(),
           getTravels(),
         ]);
         if (!cancelled) {
-          setTickets(ticketsData);
-          setKycRecords(kycData);
-          setCrewList(crewData);
-          setTravelsList(travelsData);
+          setTickets(ticketsRes.status === 'fulfilled' ? ticketsRes.value : []);
+          setKycRecords(kycRes.status === 'fulfilled' ? kycRes.value : []);
+          setCrewList(crewRes.status === 'fulfilled' ? crewRes.value : []);
+          setTravelsList(travelsRes.status === 'fulfilled' ? travelsRes.value : []);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -89,8 +90,22 @@ export default function App() {
     }
 
     loadDashboardData();
+
+    const unsubscribe = subscribeToDriverRealtime(async () => {
+      try {
+        const [kycData, crewData] = await Promise.all([getKycQueue(), getCrew()]);
+        if (!cancelled) {
+          setKycRecords(kycData);
+          setCrewList(crewData);
+        }
+      } catch {
+        // ignore transient realtime sync errors
+      }
+    });
+
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, [session]);
 
