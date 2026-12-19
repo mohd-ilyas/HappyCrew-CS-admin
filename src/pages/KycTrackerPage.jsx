@@ -243,60 +243,114 @@ export default function KycTrackerPage({ records, setRecords }) {
               )}
 
               <div className="border border-black p-3 space-y-2.5">
-                <Field label="Full Name as per Aadhar" value={personalModal.fullName} />
-                <div className="grid grid-cols-2 gap-2.5">
-                  <Field label="Mobile Number" value={personalModal.mobile} />
-                  <Field label="Gmail [Optional]" value={personalModal.gmail} />
+                <div className="flex flex-col sm:flex-row gap-3 items-start">
+                  <div className="flex-1 w-full space-y-2.5">
+                    <Field label="Full Name as per Aadhar" value={personalModal.fullName} />
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <Field label="Mobile Number" value={personalModal.mobile} />
+                      <Field label="Gmail [Optional]" value={personalModal.gmail || personalModal.email} />
+                    </div>
+                    <Field label="UserName" value={personalModal.username} />
+                  </div>
+
+                  {/* Top-Right Passport Size Live Profile Photo (Step 3) */}
+                  <div className="w-28 shrink-0 self-center sm:self-start">
+                    <span className="block font-bold mb-1 text-[10px] uppercase text-center">
+                      Live Photo
+                    </span>
+                    {personalModal.profilePhotoUrl ? (
+                      <div
+                        className="relative group cursor-pointer border-2 border-black bg-neutral-50 w-28 h-36 overflow-hidden"
+                        onClick={() =>
+                          setPreviewImage({
+                            label: 'Live Profile Photo (Step 3)',
+                            src: personalModal.profilePhotoUrl,
+                          })
+                        }
+                        title="Preview Live Profile Photo"
+                      >
+                        <img
+                          src={personalModal.profilePhotoUrl}
+                          alt="Live Profile Photo"
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                          <span className="bg-white border border-black p-1 text-black">
+                            <Eye size={14} />
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="w-28 h-36 border-2 border-dashed border-black/50 bg-neutral-50 flex items-center justify-center text-[10px] text-neutral-500 text-center p-2 uppercase">
+                        No Live Photo
+                      </div>
+                    )}
+                  </div>
                 </div>
-                <Field label="UserName" value={personalModal.username} />
+
                 <div className="grid grid-cols-3 gap-2.5">
                   <Field label="DOB" value={personalModal.dob} />
                   <Field label="AGE" value={personalModal.age} />
                   <Field label="Your Gender" value={personalModal.gender} />
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
-                  <Field label="Languages Known" value={personalModal.languagesKnown} />
+                  <Field
+                    label="Languages Known"
+                    value={
+                      personalModal.languagesKnown ||
+                      (Array.isArray(personalModal.languages)
+                        ? personalModal.languages.join(', ')
+                        : '')
+                    }
+                  />
                   <Field label="Referral Code [If any]" value={personalModal.referralCode} />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Field label="Service Option" value={personalModal.serviceOption} />
+                  <Field label="Service Tier" value={personalModal.serviceTier} />
                 </div>
               </div>
 
               <div className="border border-black p-3 space-y-3">
-                {(personalModal.aadharNumber || personalModal.aadharFrontUrl || personalModal.aadharBackUrl) && (
-                  <div className="space-y-2">
-                    <Field label="Aadhar card Number" value={personalModal.aadharNumber} />
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <DocPreview onPreview={setPreviewImage} label="Aadhar card Upload (Front)" src={personalModal.aadharFrontUrl} />
-                      <DocPreview onPreview={setPreviewImage} label="Aadhar card Upload (Back)" src={personalModal.aadharBackUrl} />
-                    </div>
+                <div className="space-y-2">
+                  <Field
+                    label="Aadhar card Number"
+                    value={personalModal.aadharNumber || personalModal.aadhaarNumber}
+                  />
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <DocPreview
+                      onPreview={setPreviewImage}
+                      label="Aadhar card Upload (Front)"
+                      src={personalModal.aadharFrontUrl || personalModal.aadhaarFrontUrl}
+                    />
+                    <DocPreview
+                      onPreview={setPreviewImage}
+                      label="Aadhar card Upload (Back)"
+                      src={personalModal.aadharBackUrl || personalModal.aadhaarBackUrl}
+                    />
                   </div>
-                )}
+                </div>
 
-                {(personalModal.panNumber || personalModal.panFrontUrl || personalModal.panBackUrl) && (
-                  <div className="space-y-2 pt-2 border-t border-black/20">
-                    <Field label="Pan card Number" value={personalModal.panNumber} />
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <DocPreview onPreview={setPreviewImage} label="Pan card Upload (Front)" src={personalModal.panFrontUrl} />
-                      <DocPreview onPreview={setPreviewImage} label="Pan card Upload (Back)" src={personalModal.panBackUrl} />
-                    </div>
+                <div className="space-y-2 pt-2 border-t border-black/20">
+                  <Field label="Pan card Number" value={personalModal.panNumber} />
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <DocPreview onPreview={setPreviewImage} label="Pan card Upload (Front)" src={personalModal.panFrontUrl} />
+                    <DocPreview onPreview={setPreviewImage} label="Pan card Upload (Back)" src={personalModal.panBackUrl} />
                   </div>
-                )}
+                </div>
 
-                {(personalModal.dlNumber || personalModal.dlFrontUrl || personalModal.dlBackUrl) && (
-                  <div className="space-y-2 pt-2 border-t border-black/20">
-                    <Field label="Driving License Number" value={personalModal.dlNumber} />
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <DocPreview onPreview={setPreviewImage} label="DL Upload (Front)" src={personalModal.dlFrontUrl} />
-                      <DocPreview onPreview={setPreviewImage} label="DL Upload (Back)" src={personalModal.dlBackUrl} />
-                    </div>
+                <div className="space-y-2 pt-2 border-t border-black/20">
+                  <Field label="Driving License Number" value={personalModal.dlNumber} />
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <DocPreview onPreview={setPreviewImage} label="DL Upload (Front)" src={personalModal.dlFrontUrl} />
+                    <DocPreview onPreview={setPreviewImage} label="DL Upload (Back)" src={personalModal.dlBackUrl} />
                   </div>
-                )}
+                </div>
 
-                {(personalModal.fitnessCertUrl || personalModal.policeNocUrl) && (
-                  <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-black/20">
-                    <DocPreview onPreview={setPreviewImage} label="Fitness Certificate Upload" src={personalModal.fitnessCertUrl} />
-                    <DocPreview onPreview={setPreviewImage} label="Police NOC Certificate Upload" src={personalModal.policeNocUrl} />
-                  </div>
-                )}
+                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-black/20">
+                  <DocPreview onPreview={setPreviewImage} label="Fitness Certificate Upload" src={personalModal.fitnessCertUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Police NOC Certificate Upload" src={personalModal.policeNocUrl} />
+                </div>
               </div>
 
               <div className="flex items-center gap-2 pt-3 border-t border-black">
@@ -628,24 +682,35 @@ export default function KycTrackerPage({ records, setRecords }) {
 }
 
 function Field({ label, value }) {
-  if (value === undefined || value === null || String(value).trim() === '') {
-    return null;
-  }
+  const displayValue =
+    value === undefined || value === null ? '' : String(value);
   return (
     <div>
       <label className="block font-bold mb-0.5 text-[11px]">{label}</label>
       <input
         type="text"
         readOnly
-        value={value}
-        className="w-full border border-black px-2.5 py-1.5 bg-neutral-50 text-xs focus:outline-none"
+        value={displayValue}
+        placeholder="—"
+        className="w-full border border-black px-2.5 py-1.5 bg-neutral-50 text-xs focus:outline-none placeholder:text-neutral-400"
       />
     </div>
   );
 }
 
 function DocPreview({ label, src, onPreview }) {
-  if (!src) return null;
+  if (!src) {
+    return (
+      <div>
+        <div className="flex items-center justify-between mb-1">
+          <span className="font-bold text-[10px] uppercase">{label}</span>
+        </div>
+        <div className="w-full h-24 border border-dashed border-black/40 bg-neutral-50 flex items-center justify-center text-[10px] text-neutral-400 uppercase">
+          No Upload
+        </div>
+      </div>
+    );
+  }
   const open = () => onPreview?.({ label, src });
   return (
     <div>

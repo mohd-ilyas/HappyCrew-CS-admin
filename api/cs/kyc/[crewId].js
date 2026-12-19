@@ -26,7 +26,7 @@ export default async function handler(req, res) {
       const isApproved = status === 'APPROVED';
       const isRejected = status === 'REJECTED';
 
-      if (section === 'personal' && driver.kyc) {
+      if ((section === 'personal' || (!section && isRejected)) && driver.kyc) {
         await prisma.driverKyc.update({
           where: { driverId: driver.id },
           data: { verified: isApproved },
@@ -42,6 +42,7 @@ export default async function handler(req, res) {
                 'pan_back',
                 'driving_license_front',
                 'driving_license_back',
+                'fitness_certificate',
                 'police_noc',
                 'profile_photo',
               ],
@@ -49,12 +50,14 @@ export default async function handler(req, res) {
           },
           data: { verified: isApproved },
         });
-      } else if (section === 'bank' && driver.bank) {
+      }
+      if ((section === 'bank' || (!section && isRejected)) && driver.bank) {
         await prisma.driverBankDetails.update({
           where: { driverId: driver.id },
           data: { locked: isApproved },
         });
-      } else if (section === 'vehicle') {
+      }
+      if (section === 'vehicle') {
         await prisma.driverDocument.updateMany({
           where: {
             driverId: driver.id,
@@ -104,13 +107,18 @@ export default async function handler(req, res) {
 
       const finalDriver = await prisma.driverProfile.update({
         where: { id: driver.id },
-        data: { onboardingStatus: nextOnboarding },
+        data: {
+          onboardingStatus: nextOnboarding,
+          ...(isRejected ? { isOnline: false } : {}),
+        },
         include: DRIVER_FULL_INCLUDE,
       });
 
       const signedUrlMap = await resolveDocUrlsMap(finalDriver.documents || []);
       return res.status(200).json({
         ok: true,
+        canResubmit: finalDriver.onboardingStatus === 'rejected',
+        resubmitEnabled: finalDriver.onboardingStatus === 'rejected',
         record: mapDriverToKycRecord(finalDriver, signedUrlMap),
       });
     }

@@ -12,6 +12,19 @@ function getSupabaseAdmin() {
   return supabaseAdmin;
 }
 
+function calculateAge(dobValue) {
+  if (!dobValue) return '';
+  const dob = new Date(dobValue);
+  if (Number.isNaN(dob.getTime())) return '';
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const m = today.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
+    age -= 1;
+  }
+  return age >= 0 ? String(age) : '';
+}
+
 function formatDate(value) {
   if (!value) return '—';
   const d = new Date(value);
@@ -130,14 +143,19 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
     fullName: (driver.fullName || '').toUpperCase(),
     mobile: driver.mobile || '',
     email: driver.email || '',
+    gmail: driver.email || '',
     username: driver.username || '',
-    gender: driver.gender || null,
-    dob: driver.dob ? formatDate(driver.dob) : null,
+    gender: driver.gender || '',
+    dob: driver.dob ? formatDate(driver.dob) : '',
+    age: calculateAge(driver.dob),
     languages: driver.languages || [],
-    referralCode: driver.referralCode || null,
-    serviceOption: driver.serviceOption || null,
-    serviceTier: driver.serviceTier || null,
+    languagesKnown: (driver.languages || []).join(', '),
+    referralCode: driver.referralCode || '',
+    serviceOption: driver.serviceOption || '',
+    serviceTier: driver.serviceTier || '',
     onboardingStatus: driver.onboardingStatus,
+    canResubmit: driver.onboardingStatus === 'rejected',
+    resubmitEnabled: driver.onboardingStatus === 'rejected',
     isOnline: Boolean(driver.isOnline),
     status: overallStatus,
     personalStatus,
@@ -146,9 +164,10 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
     accountStatus: driver.onboardingStatus === 'rejected' ? 'BLOCKED' : 'ACTIVE',
     reviewedAt: driver.updatedAt ? formatDate(driver.updatedAt) : null,
     personalKyc: {
-      aadhaarNumber: driver.kyc?.aadhaarNumber || '—',
-      panNumber: driver.kyc?.panNumber || '—',
-      dlNumber: driver.kyc?.drivingLicenseNumber || '—',
+      aadhaarNumber: driver.kyc?.aadhaarNumber || '',
+      aadharNumber: driver.kyc?.aadhaarNumber || '',
+      panNumber: driver.kyc?.panNumber || '',
+      dlNumber: driver.kyc?.drivingLicenseNumber || '',
       policeNocStatus: docsByField.police_noc?.verified ? 'VERIFIED' : 'PENDING CHECK',
       aadhaarFrontUrl: docsByField.aadhaar_front?.url || '',
       aadhaarBackUrl: docsByField.aadhaar_back?.url || '',
@@ -161,6 +180,8 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
       profilePhotoUrl: docsByField.profile_photo?.url || '',
       fitnessCertUrl: docsByField.fitness_certificate?.url || '',
       policeNocUrl: docsByField.police_noc?.url || '',
+      serviceOption: driver.serviceOption || '',
+      serviceTier: driver.serviceTier || '',
     },
     bankKyc: {
       upiId: driver.bank?.upiId || '—',

@@ -12,6 +12,9 @@ export default async function handler(req, res) {
 
   try {
     const drivers = await prisma.driverProfile.findMany({
+      where: {
+        onboardingStatus: { not: 'draft' },
+      },
       include: DRIVER_FULL_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
