@@ -290,7 +290,10 @@ export default function KycTrackerPage({ records, setRecords }) {
 
                 <div className="grid grid-cols-3 gap-2.5">
                   <Field label="DOB" value={personalModal.dob} />
-                  <Field label="AGE" value={personalModal.age} />
+                  <Field
+                    label="AGE"
+                    value={personalModal.age || computeAgeFromDob(personalModal.dob)}
+                  />
                   <Field label="Your Gender" value={personalModal.gender} />
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
@@ -304,10 +307,6 @@ export default function KycTrackerPage({ records, setRecords }) {
                     }
                   />
                   <Field label="Referral Code [If any]" value={personalModal.referralCode} />
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <Field label="Service Option" value={personalModal.serviceOption} />
-                  <Field label="Service Tier" value={personalModal.serviceTier} />
                 </div>
               </div>
 
@@ -679,6 +678,19 @@ export default function KycTrackerPage({ records, setRecords }) {
       )}
     </div>
   );
+}
+
+function computeAgeFromDob(dobValue) {
+  if (!dobValue) return '';
+  const dob = new Date(dobValue);
+  if (Number.isNaN(dob.getTime())) return '';
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const m = today.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
+    age -= 1;
+  }
+  return age >= 0 ? String(age) : '';
 }
 
 function Field({ label, value }) {
