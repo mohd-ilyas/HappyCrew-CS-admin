@@ -13,6 +13,21 @@ import crewVehiclesHandler from './api/cs/crew/[crewId]/vehicles.js';
 const app = express();
 const PORT = process.env.PORT || 4000;
 
+// Global CORS middleware (handles all routes including 404s & OPTIONS preflight)
+app.use((req, res, next) => {
+  const allowedOrigin = process.env.ALLOWED_ORIGIN || '*';
+  res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, Authorization, X-Requested-With, X-Admin-Key'
+  );
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+  return next();
+});
+
 app.use(express.json({ limit: '10mb' }));
 
 // Adapt Express req.params into req.query to match Vercel serverless handler signatures
@@ -32,6 +47,9 @@ app.all('/api/cs/kyc/:crewId', adapt(kycByCrewIdHandler));
 app.all('/api/cs/crew', adapt(crewIndexHandler));
 app.all('/api/cs/crew/:crewId/status', adapt(crewStatusHandler));
 app.all('/api/cs/crew/:crewId/vehicles', adapt(crewVehiclesHandler));
+
+app.get('/api/cs/tickets', (_req, res) => res.json({ ok: true, tickets: [] }));
+app.get('/api/cs/travels', (_req, res) => res.json({ ok: true, travels: [] }));
 
 app.use((err, _req, res, _next) => {
   console.error('[server] Unhandled error:', err);
