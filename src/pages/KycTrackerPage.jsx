@@ -1,118 +1,217 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { Eye, X } from 'lucide-react';
+import {
+  fetchPersonalKycByCrewId,
+  fetchBankKycByCrewId,
+  fetchVehicleKycByCrewId,
+  updateKycStatusByCrewId,
+} from '../services/csApi';
 
-export default function KycTrackerPage({ records, onKycDecision }) {
-  const [docModal, setDocModal] = useState(null); // { type: 'personal' | 'vehicle', record }
-  const [actionModal, setActionModal] = useState(null); // { action: 'REJECTED' | 'BLOCKED', record }
+export default function KycTrackerPage({ records, setRecords }) {
+  const [personalModal, setPersonalModal] = useState(null);
+  const [bankModal, setBankModal] = useState(null);
+  const [vehicleModal, setVehicleModal] = useState(null);
+  const [rejectModal, setRejectModal] = useState(null); // { record, section: 'personal' | 'bank' | 'vehicle' }
   const [reason, setReason] = useState('');
-  const [reasonError, setReasonError] = useState('');
+  const [loadingModal, setLoadingModal] = useState(false);
+  const [modalError, setModalError] = useState('');
 
-  function openReasonModal(action, record) {
-    setActionModal({ action, record });
-    setReason('');
-    setReasonError('');
-  }
+  const updateRecord = (crewId, updated) => {
+    setRecords((prev) =>
+      prev.map((r) => (r.crewId === crewId ? { ...r, ...updated } : r))
+    );
+  };
 
-  async function handleConfirmDecision(e) {
-    e.preventDefault();
-    if (!actionModal) return;
-    if (!reason.trim()) {
-      setReasonError('AUDIT LOG REASON IS REQUIRED.');
-      return;
+  const handleOpenPersonal = async (row) => {
+    setModalError('');
+    setLoadingModal(true);
+    setPersonalModal({ ...row, ...(row.personalKyc || {}) });
+    try {
+      const details = await fetchPersonalKycByCrewId(row.crewId);
+      setPersonalModal({ ...row, ...details });
+    } catch (err) {
+      setModalError(err.message || 'Failed to load Personal KYC.');
+    } finally {
+      setLoadingModal(false);
     }
-    await onKycDecision(actionModal.record.id, actionModal.action, reason.trim());
-    setActionModal(null);
+  };
+
+  const handleOpenBank = async (row) => {
+    setModalError('');
+    setLoadingModal(true);
+    setBankModal({ ...row, ...(row.bankKyc || {}) });
+    try {
+      const details = await fetchBankKycByCrewId(row.crewId);
+      setBankModal({ ...row, ...details });
+    } catch (err) {
+      setModalError(err.message || 'Failed to load Bank KYC.');
+    } finally {
+      setLoadingModal(false);
+    }
+  };
+
+  const handleOpenVehicle = async (row) => {
+    setModalError('');
+    setLoadingModal(true);
+    setVehicleModal({ ...row, ...(row.vehicleKyc || {}) });
+    try {
+      const details = await fetchVehicleKycByCrewId(row.crewId);
+      setVehicleModal({ ...row, ...details });
+    } catch (err) {
+      setModalError(err.message || 'Failed to load Vehicle KYC.');
+    } finally {
+      setLoadingModal(false);
+    }
+  };
+
+  const handleApprove = async (record, section) => {
+    try {
+      const updated = await updateKycStatusByCrewId(record.crewId, {
+        section,
+        status: 'APPROVED',
+      });
+      updateRecord(record.crewId, updated);
+      if (section === 'personal') setPersonalModal(null);
+      if (section === 'bank') setBankModal(null);
+      if (section === 'vehicle') setVehicleModal(null);
+    } catch (err) {
+      setModalError(err.message || `Failed to approve ${section} KYC.`);
+    }
+  };
+
+  const openReject = (record, section) => {
     setReason('');
-    setReasonError('');
-  }
+    setRejectModal({ record, section });
+  };
+
+  const handleSubmitReject = async (e) => {
+    e.preventDefault();
+    if (!reason.trim() || !rejectModal) return;
+
+    const { record, section } = rejectModal;
+    try {
+      const updated = await updateKycStatusByCrewId(record.crewId, {
+        section,
+        status: 'REJECTED',
+        reason: reason.trim(),
+      });
+      updateRecord(record.crewId, updated);
+      setRejectModal(null);
+      setPersonalModal(null);
+      setBankModal(null);
+      setVehicleModal(null);
+      setReason('');
+    } catch (err) {
+      setModalError(err.message || `Failed to reject ${section} KYC.`);
+    }
+  };
+
+  const handleToggleBlock = (row) => {
+    const nextStatus = row.accountStatus === 'ACTIVE' ? 'BLOCKED' : 'ACTIVE';
+    updateRecord(row.crewId, { accountStatus: nextStatus });
+  };
+
+  const pendingRecords = records.filter(
+    (r) =>
+      r.status === 'PENDING' ||
+      r.personalStatus === 'PENDING' ||
+      r.bankStatus === 'PENDING' ||
+      r.vehicleStatus === 'PENDING'
+  );
+
+  const statusBadge = (status) => {
+    if (!status || status === 'PENDING') return null;
+    return (
+      <span
+        className={`text-[9px] font-bold px-1 border border-black ${
+          status === 'APPROVED' ? 'bg-black text-white' : 'bg-white text-black'
+        }`}
+      >
+        {status}
+      </span>
+    );
+  };
 
   return (
     <div>
+      {/* Header Row */}
       <div className="flex items-center justify-between border-b border-black pb-2 mb-3">
         <h2 className="text-lg font-black uppercase">03 KYC Tracker</h2>
         <span className="border border-black px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
-          IN QUEUE: {String(records.length).padStart(2, '0')}
+          IN QUEUE: {String(pendingRecords.length).padStart(2, '0')}
         </span>
       </div>
 
+      {/* 8-Column Main Table (Personal → Bank → Vehicle) */}
       <div className="border border-black overflow-x-auto">
         <table className="w-full border-collapse text-left text-xs font-mono">
           <thead>
             <tr className="bg-black text-white text-[10px] uppercase">
-              <th className="p-2 border-r border-white/25">KYC ID</th>
-              <th className="p-2 border-r border-white/25">Crew ID</th>
-              <th className="p-2 border-r border-white/25">Full Name as per Aadhar</th>
-              <th className="p-2 border-r border-white/25">Mobile Number</th>
-              <th className="p-2 border-r border-white/25 text-center">Personal KYC</th>
-              <th className="p-2 border-r border-white/25 text-center">Vehicle KYC</th>
-              <th className="p-2 text-center">Action [Approve / Reject / Block]</th>
+              <th className="p-2.5 border-r border-white/25">KYC ID</th>
+              <th className="p-2.5 border-r border-white/25">Crew ID</th>
+              <th className="p-2.5 border-r border-white/25">Full Name as per Aadhar</th>
+              <th className="p-2.5 border-r border-white/25">Mobile Number</th>
+              <th className="p-2.5 border-r border-white/25 text-center">Personal KYC</th>
+              <th className="p-2.5 border-r border-white/25 text-center">Bank KYC</th>
+              <th className="p-2.5 border-r border-white/25 text-center">Vehicle KYC</th>
+              <th className="p-2.5 text-center">Action</th>
             </tr>
           </thead>
           <tbody>
-            {records.length === 0 ? (
+            {pendingRecords.length === 0 ? (
               <tr>
-                <td colSpan={7} className="p-6 text-center text-neutral-500 uppercase">
-                  No pending KYC records.
+                <td colSpan={8} className="p-6 text-center text-neutral-500 uppercase">
+                  All KYC requests have been reviewed.
                 </td>
               </tr>
             ) : (
-              records.map((r, idx) => (
-                <tr
-                  key={r.id}
-                  className={`border-t border-black ${idx % 2 === 1 ? 'bg-neutral-50' : 'bg-white'}`}
-                >
-                  <td className="p-2 border-r border-black font-bold whitespace-nowrap">
-                    {r.kycId}
-                  </td>
-                  <td className="p-2 border-r border-black whitespace-nowrap">{r.crewId}</td>
-                  <td className="p-2 border-r border-black font-semibold">{r.fullName}</td>
-                  <td className="p-2 border-r border-black whitespace-nowrap">{r.mobile}</td>
-                  <td className="p-2 border-r border-black text-center">
+              pendingRecords.map((row, idx) => (
+                <tr key={row.id} className={`border-t border-black ${idx % 2 ? 'bg-neutral-50' : ''}`}>
+                  <td className="p-2.5 border-r border-black font-bold">{row.kycId}</td>
+                  <td className="p-2.5 border-r border-black">{row.crewId}</td>
+                  <td className="p-2.5 border-r border-black font-semibold">{row.fullName}</td>
+                  <td className="p-2.5 border-r border-black">{row.mobile}</td>
+                  <td className="p-2.5 border-r border-black text-center">
                     <button
-                      type="button"
-                      onClick={() => setDocModal({ type: 'personal', record: r })}
-                      className="border border-black bg-white p-1 shadow-[2px_2px_0px_0px_#000] hover:bg-black hover:text-white cursor-pointer"
-                      title="View Personal KYC"
-                      aria-label={`View Personal KYC for ${r.kycId}`}
+                      onClick={() => handleOpenPersonal(row)}
+                      className="inline-flex items-center gap-1 border border-black px-2 py-1 hover:bg-black hover:text-white cursor-pointer"
+                      title="Verify Personal KYC"
                     >
                       <Eye size={14} />
+                      {statusBadge(row.personalStatus)}
                     </button>
                   </td>
-                  <td className="p-2 border-r border-black text-center">
+                  <td className="p-2.5 border-r border-black text-center">
                     <button
-                      type="button"
-                      onClick={() => setDocModal({ type: 'vehicle', record: r })}
-                      className="border border-black bg-white p-1 shadow-[2px_2px_0px_0px_#000] hover:bg-black hover:text-white cursor-pointer"
-                      title="View Vehicle KYC"
-                      aria-label={`View Vehicle KYC for ${r.kycId}`}
+                      onClick={() => handleOpenBank(row)}
+                      className="inline-flex items-center gap-1 border border-black px-2 py-1 hover:bg-black hover:text-white cursor-pointer"
+                      title="Verify Bank KYC"
                     >
                       <Eye size={14} />
+                      {statusBadge(row.bankStatus)}
                     </button>
                   </td>
-                  <td className="p-2">
-                    <div className="flex items-center justify-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onKycDecision(r.id, 'APPROVED', '')}
-                        className="border border-black bg-black text-white px-2 py-1 text-[10px] font-bold uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-neutral-800 cursor-pointer"
-                      >
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openReasonModal('REJECTED', r)}
-                        className="border border-black bg-white text-black px-2 py-1 text-[10px] font-bold uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-neutral-200 cursor-pointer"
-                      >
-                        Reject
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openReasonModal('BLOCKED', r)}
-                        className="border border-black bg-white text-black px-2 py-1 text-[10px] font-bold uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-black hover:text-white cursor-pointer"
-                      >
-                        Block
-                      </button>
-                    </div>
+                  <td className="p-2.5 border-r border-black text-center">
+                    <button
+                      onClick={() => handleOpenVehicle(row)}
+                      className="inline-flex items-center gap-1 border border-black px-2 py-1 hover:bg-black hover:text-white cursor-pointer"
+                      title="Verify Vehicle KYC"
+                    >
+                      <Eye size={14} />
+                      {statusBadge(row.vehicleStatus)}
+                    </button>
+                  </td>
+                  <td className="p-2.5 text-center">
+                    <button
+                      onClick={() => handleToggleBlock(row)}
+                      className={`px-3 py-1 text-[10px] font-bold uppercase border border-black cursor-pointer ${
+                        row.accountStatus === 'ACTIVE'
+                          ? 'bg-white text-black hover:bg-black hover:text-white'
+                          : 'bg-black text-white'
+                      }`}
+                    >
+                      {row.accountStatus === 'ACTIVE' ? 'Block' : 'Blocked'}
+                    </button>
                   </td>
                 </tr>
               ))
@@ -121,127 +220,96 @@ export default function KycTrackerPage({ records, onKycDecision }) {
         </table>
       </div>
 
-      {/* Personal / Vehicle KYC Document Preview Modal */}
-      {docModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-white border-2 border-black w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-[4px_4px_0px_0px_#000]">
-            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase sticky top-0">
-              <span>
-                {docModal.type === 'personal' ? 'Personal KYC' : 'Vehicle KYC'} —{' '}
-                {docModal.record.kycId} ({docModal.record.fullName})
-              </span>
-              <button
-                type="button"
-                onClick={() => setDocModal(null)}
-                className="cursor-pointer hover:opacity-75"
-                aria-label="Close document modal"
-              >
+      {/* ==================== 1. PERSONAL KYC MODAL ==================== */}
+      {personalModal && (
+        <div className="fixed inset-0 z-40 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white border-2 border-black w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-[5px_5px_0px_0px_#000]">
+            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase sticky top-0 z-10">
+              <span>Personal KYC — {personalModal.kycId}</span>
+              <button onClick={() => setPersonalModal(null)} className="cursor-pointer">
                 <X size={15} />
               </button>
             </div>
 
-            <div className="p-4 font-mono text-xs space-y-3">
-              {docModal.type === 'personal' ? (
-                <>
-                  <div className="grid grid-cols-2 gap-2 border border-black p-3 bg-neutral-50">
-                    <div>
-                      <span className="text-neutral-500 block text-[9px] uppercase">Aadhaar</span>
-                      <strong>{docModal.record.personalKyc.aadhaarNumber}</strong>
-                    </div>
-                    <div>
-                      <span className="text-neutral-500 block text-[9px] uppercase">PAN</span>
-                      <strong>{docModal.record.personalKyc.panNumber}</strong>
-                    </div>
-                    <div>
-                      <span className="text-neutral-500 block text-[9px] uppercase">
-                        Driving License
-                      </span>
-                      <strong>{docModal.record.personalKyc.dlNumber}</strong>
-                    </div>
-                    <div>
-                      <span className="text-neutral-500 block text-[9px] uppercase">
-                        Police NOC
-                      </span>
-                      <strong>{docModal.record.personalKyc.policeNocStatus}</strong>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="border border-black p-2 bg-neutral-50">
-                      <div className="text-[10px] font-bold uppercase mb-1.5">
-                        Aadhaar Front Image
-                      </div>
-                      <img
-                        src={docModal.record.personalKyc.aadhaarFrontUrl}
-                        alt="Aadhaar Front"
-                        className="w-full border border-black object-cover"
-                      />
-                    </div>
-                    <div className="border border-black p-2 bg-neutral-50">
-                      <div className="text-[10px] font-bold uppercase mb-1.5">
-                        Aadhaar Back Image
-                      </div>
-                      <img
-                        src={docModal.record.personalKyc.aadhaarBackUrl}
-                        alt="Aadhaar Back"
-                        className="w-full border border-black object-cover"
-                      />
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 border border-black p-3 bg-neutral-50">
-                    <div>
-                      <span className="text-neutral-500 block text-[9px] uppercase">
-                        Vehicle Type
-                      </span>
-                      <strong>{docModal.record.vehicleKyc.vehicleType}</strong>
-                    </div>
-                    <div>
-                      <span className="text-neutral-500 block text-[9px] uppercase">
-                        Registration No
-                      </span>
-                      <strong>{docModal.record.vehicleKyc.regNumber}</strong>
-                    </div>
-                    <div>
-                      <span className="text-neutral-500 block text-[9px] uppercase">Model</span>
-                      <strong>{docModal.record.vehicleKyc.model}</strong>
-                    </div>
-                    <div>
-                      <span className="text-neutral-500 block text-[9px] uppercase">
-                        Fitness Cert
-                      </span>
-                      <strong>{docModal.record.vehicleKyc.fitnessCertStatus}</strong>
-                    </div>
-                    <div>
-                      <span className="text-neutral-500 block text-[9px] uppercase">
-                        Insurance
-                      </span>
-                      <strong>{docModal.record.vehicleKyc.insuranceStatus}</strong>
-                    </div>
-                  </div>
-
-                  <div className="border border-black p-2 bg-neutral-50">
-                    <div className="text-[10px] font-bold uppercase mb-1.5">
-                      RC Document Image
-                    </div>
-                    <img
-                      src={docModal.record.vehicleKyc.rcUrl}
-                      alt="Vehicle RC Document"
-                      className="w-full max-h-64 border border-black object-contain bg-white"
-                    />
-                  </div>
-                </>
+            <div className="p-4 space-y-4 font-mono text-xs">
+              {loadingModal && (
+                <div className="p-2 text-center uppercase border border-black bg-neutral-50">
+                  Fetching Personal KYC for {personalModal.crewId}...
+                </div>
+              )}
+              {modalError && (
+                <div className="p-2 uppercase border border-black bg-neutral-100">{modalError}</div>
               )}
 
-              <div className="flex justify-end pt-1">
+              <div className="border border-black p-3 space-y-2.5">
+                <Field label="Full Name as per Aadhar" value={personalModal.fullName} />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Field label="Mobile Number" value={personalModal.mobile} />
+                  <Field label="Gmail [Optional]" value={personalModal.gmail} />
+                </div>
+                <Field label="UserName" value={personalModal.username} />
+                <div className="grid grid-cols-3 gap-2.5">
+                  <Field label="DOB" value={personalModal.dob} />
+                  <Field label="AGE" value={personalModal.age} />
+                  <Field label="Your Gender" value={personalModal.gender} />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Field label="Languages Known" value={personalModal.languagesKnown} />
+                  <Field label="Referral Code [If any]" value={personalModal.referralCode} />
+                </div>
+              </div>
+
+              <div className="border border-black p-3 space-y-3">
+                {(personalModal.aadharNumber || personalModal.aadharFrontUrl || personalModal.aadharBackUrl) && (
+                  <div className="space-y-2">
+                    <Field label="Aadhar card Number" value={personalModal.aadharNumber} />
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <DocPreview label="Aadhar card Upload (Front)" src={personalModal.aadharFrontUrl} />
+                      <DocPreview label="Aadhar card Upload (Back)" src={personalModal.aadharBackUrl} />
+                    </div>
+                  </div>
+                )}
+
+                {(personalModal.panNumber || personalModal.panFrontUrl || personalModal.panBackUrl) && (
+                  <div className="space-y-2 pt-2 border-t border-black/20">
+                    <Field label="Pan card Number" value={personalModal.panNumber} />
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <DocPreview label="Pan card Upload (Front)" src={personalModal.panFrontUrl} />
+                      <DocPreview label="Pan card Upload (Back)" src={personalModal.panBackUrl} />
+                    </div>
+                  </div>
+                )}
+
+                {(personalModal.dlNumber || personalModal.dlFrontUrl || personalModal.dlBackUrl) && (
+                  <div className="space-y-2 pt-2 border-t border-black/20">
+                    <Field label="Driving License Number" value={personalModal.dlNumber} />
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <DocPreview label="DL Upload (Front)" src={personalModal.dlFrontUrl} />
+                      <DocPreview label="DL Upload (Back)" src={personalModal.dlBackUrl} />
+                    </div>
+                  </div>
+                )}
+
+                {(personalModal.fitnessCertUrl || personalModal.policeNocUrl) && (
+                  <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-black/20">
+                    <DocPreview label="Fitness Certificate Upload" src={personalModal.fitnessCertUrl} />
+                    <DocPreview label="Police NOC Certificate Upload" src={personalModal.policeNocUrl} />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 pt-3 border-t border-black">
                 <button
-                  type="button"
-                  onClick={() => setDocModal(null)}
-                  className="border border-black bg-black text-white px-4 py-1.5 font-bold uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-neutral-800 cursor-pointer"
+                  onClick={() => handleApprove(personalModal, 'personal')}
+                  className="flex-1 bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer"
                 >
-                  Close
+                  Approve
+                </button>
+                <button
+                  onClick={() => openReject(personalModal, 'personal')}
+                  className="flex-1 border border-black bg-white text-black py-2 font-bold uppercase hover:bg-neutral-100 cursor-pointer"
+                >
+                  Reject
                 </button>
               </div>
             </div>
@@ -249,75 +317,297 @@ export default function KycTrackerPage({ records, onKycDecision }) {
         </div>
       )}
 
-      {/* Reject / Block Required Audit Reason Modal */}
-      {actionModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleConfirmDecision}
-            className="bg-white border-2 border-black w-full max-w-md shadow-[4px_4px_0px_0px_#000]"
-          >
-            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase">
-              <span>
-                CONFIRM {actionModal.action} — {actionModal.record.kycId}
-              </span>
-              <button
-                type="button"
-                onClick={() => setActionModal(null)}
-                className="cursor-pointer hover:opacity-75"
-                aria-label="Close reason modal"
-              >
+      {/* ==================== 2. BANK KYC MODAL ==================== */}
+      {bankModal && (
+        <div className="fixed inset-0 z-40 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white border-2 border-black w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-[5px_5px_0px_0px_#000]">
+            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase sticky top-0 z-10">
+              <span>Bank KYC — {bankModal.kycId}</span>
+              <button onClick={() => setBankModal(null)} className="cursor-pointer">
                 <X size={15} />
               </button>
             </div>
 
-            <div className="p-4 font-mono text-xs space-y-3">
-              <div className="border border-black bg-neutral-50 p-2 text-[11px]">
-                <span className="font-bold">{actionModal.record.fullName}</span> (
-                {actionModal.record.crewId})
+            <div className="p-4 space-y-3 font-mono text-xs">
+              {loadingModal && (
+                <div className="p-2 text-center uppercase border border-black bg-neutral-50">
+                  Fetching Bank KYC for {bankModal.crewId}...
+                </div>
+              )}
+              {modalError && (
+                <div className="p-2 uppercase border border-black bg-neutral-100">{modalError}</div>
+              )}
+
+              <div className="border border-black p-3 space-y-3">
+                <DocPreview label="Profile Photo Live Image" src={bankModal.profilePhotoUrl} />
+                <Field label="UPI ID [For PayOuts]" value={bankModal.upiId} />
+
+                <div className="pt-2 border-t border-black/20 space-y-2.5">
+                  <div className="text-[10px] font-bold uppercase text-neutral-600">
+                    Bank Account Details
+                  </div>
+                  <Field label="Bank Holder Name" value={bankModal.bankHolderName} />
+                  <Field label="Account Number" value={bankModal.accountNumber} />
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <Field label="IFSC Code" value={bankModal.ifscCode} />
+                    <Field label="Bank Name" value={bankModal.bankName} />
+                  </div>
+                </div>
               </div>
 
-              {reasonError && (
-                <div className="bg-black text-white px-2.5 py-1.5 text-[10px] font-bold uppercase">
-                  {reasonError}
+              <div className="flex items-center gap-2 pt-3 border-t border-black">
+                <button
+                  onClick={() => handleApprove(bankModal, 'bank')}
+                  className="flex-1 bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer"
+                >
+                  Approve
+                </button>
+                <button
+                  onClick={() => openReject(bankModal, 'bank')}
+                  className="flex-1 border border-black bg-white text-black py-2 font-bold uppercase hover:bg-neutral-100 cursor-pointer"
+                >
+                  Reject
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== 3. VEHICLE KYC MODAL ==================== */}
+            {/* ==================== 3. VEHICLE KYC MODAL ==================== */}
+      {vehicleModal && (
+        <div className="fixed inset-0 z-40 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white border-2 border-black w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-[5px_5px_0px_0px_#000]">
+            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase sticky top-0 z-10">
+              <span>Vehicle KYC — {vehicleModal.kycId}</span>
+              <button onClick={() => setVehicleModal(null)} className="cursor-pointer">
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-4 font-mono text-xs">
+              {loadingModal && (
+                <div className="p-2 text-center uppercase border border-black bg-neutral-50">
+                  Fetching Vehicle KYC for {vehicleModal.crewId}...
+                </div>
+              )}
+              {modalError && (
+                <div className="p-2 uppercase border border-black bg-neutral-100">{modalError}</div>
+              )}
+
+              {/* RC & Registration */}
+              <div className="border border-black p-3 space-y-2.5">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Field label="Vehicle Category" value={vehicleModal.vehicleCategory} />
+                  <Field label="Sub Category (Bike/Scooty/Auto/Car)" value={vehicleModal.subCategory} />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Field label="RC Number" value={vehicleModal.rcNumber} />
+                  <Field label="Chassis Number" value={vehicleModal.chassisNumber} />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Field label="Maker Class as per RC" value={vehicleModal.makerClass} />
+                  <Field label="Brand Name" value={vehicleModal.brandName} />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Field label="Date of Manufacture" value={vehicleModal.dateOfManufacture} />
+                  <Field label="Registration Date" value={vehicleModal.registrationDate} />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Field label="Fuel Type" value={vehicleModal.fuelType} />
+                  <Field label="Registration State" value={vehicleModal.registrationState} />
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <Field label="Passenger Capacity" value={vehicleModal.passengerCapacity} />
+                  <Field label="Vehicle Color" value={vehicleModal.vehicleColor} />
+                  <Field label="AC Available" value={vehicleModal.acAvailable} />
+                </div>
+                <DocPreview label="RC Upload" src={vehicleModal.rcUploadUrl} />
+              </div>
+
+              {/* Ownership (Own | Friends / Family | Rent) */}
+              <div className="border border-black p-3 space-y-2.5">
+                <Field label="Ownership Type" value={vehicleModal.ownershipType} />
+
+                {/* Owner Details (if Own / Friends / Family) */}
+                {(vehicleModal.ownershipType === 'OWN' ||
+                  vehicleModal.ownershipType === 'FRIENDS_FAMILY' ||
+                  vehicleModal.ownerName) && (
+                  <div className="space-y-2.5 pt-2 border-t border-black/20">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <Field label="Owner Name" value={vehicleModal.ownerName} />
+                      <Field label="Owner Aadhar Number" value={vehicleModal.ownerAadharNumber} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <Field label="Owner Mobile Number" value={vehicleModal.ownerMobileNumber} />
+                      <Field label="Owner Relationship" value={vehicleModal.ownerRelationship} />
+                    </div>
+                    <Field
+                      label="Owner Consent"
+                      value={
+                        vehicleModal.ownerConsent !== undefined
+                          ? vehicleModal.ownerConsent
+                            ? 'CONFIRMED'
+                            : 'PENDING'
+                          : null
+                      }
+                    />
+                  </div>
+                )}
+
+                {/* Rental Agency Details (if Rent) */}
+                {(vehicleModal.ownershipType === 'RENT' || vehicleModal.rentalAgencyName) && (
+                  <div className="space-y-2.5 pt-2 border-t border-black/20">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <Field label="Rental Agency Name" value={vehicleModal.rentalAgencyName} />
+                      <Field label="Rental Agency Manager Name" value={vehicleModal.rentalAgencyManagerName} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <Field label="Rental Agency Number" value={vehicleModal.rentalAgencyNumber} />
+                      <Field label="Agreement Expiry Date" value={vehicleModal.agreementExpiryDate} />
+                    </div>
+                    <Field label="Rental Agency Address" value={vehicleModal.rentalAgencyAddress} />
+                    <DocPreview label="Rental Agency Agreement" src={vehicleModal.rentalAgencyAgreementUrl} />
+                  </div>
+                )}
+              </div>
+
+              {/* Vehicle Photos */}
+              <div className="border border-black p-3">
+                <div className="text-[10px] font-bold uppercase mb-2">Vehicle Photos</div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  <DocPreview label="Profile Photo Live Image" src={vehicleModal.profilePhotoUrl} />
+                  <DocPreview label="Front View" src={vehicleModal.frontViewUrl} />
+                  <DocPreview label="Back View" src={vehicleModal.backViewUrl} />
+                  <DocPreview label="Left Side" src={vehicleModal.leftSideUrl} />
+                  <DocPreview label="Right Side" src={vehicleModal.rightSideUrl} />
+                  <DocPreview label="Front View with Rider" src={vehicleModal.frontViewWithRiderUrl} />
+                </div>
+              </div>
+
+              {/* Insurance Details */}
+              <div className="border border-black p-3 space-y-2.5">
+                <div className="text-[10px] font-bold uppercase">Insurance Details</div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Field label="Provider Name" value={vehicleModal.insuranceProvider} />
+                  <Field label="Policy Number" value={vehicleModal.policyNumber} />
+                </div>
+                <DocPreview label="Insurance Document Upload" src={vehicleModal.insuranceDocUrl} />
+              </div>
+
+              {/* PUCC Details */}
+              <div className="border border-black p-3 space-y-2.5">
+                <div className="text-[10px] font-bold uppercase">PUCC Details</div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <Field label="PUCC Number" value={vehicleModal.puccNumber} />
+                  <Field label="Issue Date" value={vehicleModal.puccIssueDate} />
+                  <Field label="Expiry Date" value={vehicleModal.puccExpiryDate} />
+                </div>
+                <DocPreview label="Upload Certificate" src={vehicleModal.puccCertUrl} />
+              </div>
+
+              {/* Permit Details (Auto & Car) */}
+              {(vehicleModal.permitNumber || vehicleModal.permitName || vehicleModal.permitDocUrl) && (
+                <div className="border border-black p-3 space-y-2.5">
+                  <div className="text-[10px] font-bold uppercase">Permit Details</div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <Field label="Permit Name" value={vehicleModal.permitName} />
+                    <Field label="Permit Number" value={vehicleModal.permitNumber} />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <Field label="Issued by" value={vehicleModal.permitIssuedBy} />
+                    <Field label="Category" value={vehicleModal.permitCategory} />
+                    <Field label="Expiry Date" value={vehicleModal.permitExpiryDate} />
+                  </div>
+                  <DocPreview label="Upload Permit" src={vehicleModal.permitDocUrl} />
                 </div>
               )}
 
-              <div>
-                <label className="block font-bold uppercase text-[10px] mb-1">
-                  Required Audit Log Reason *
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  value={reason}
-                  onChange={(e) => {
-                    setReason(e.target.value);
-                    if (reasonError) setReasonError('');
-                  }}
-                  placeholder={`Enter reason for ${actionModal.action.toLowerCase()} decision...`}
-                  className="w-full border border-black p-2 text-xs focus:outline-none focus:bg-neutral-50"
-                />
+              <div className="flex items-center gap-2 pt-3 border-t border-black">
+                <button
+                  onClick={() => handleApprove(vehicleModal, 'vehicle')}
+                  className="flex-1 bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer"
+                >
+                  Approve
+                </button>
+                <button
+                  onClick={() => openReject(vehicleModal, 'vehicle')}
+                  className="flex-1 border border-black bg-white text-black py-2 font-bold uppercase hover:bg-neutral-100 cursor-pointer"
+                >
+                  Reject
+                </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
 
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActionModal(null)}
-                  className="border border-black bg-white px-3 py-1.5 font-bold uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-neutral-100 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="border border-black bg-black text-white px-4 py-1.5 font-bold uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-neutral-800 cursor-pointer"
-                >
-                  Submit {actionModal.action}
-                </button>
-              </div>
+      {/* ==================== ENTER REJECTED REASON MODAL ==================== */}
+      {rejectModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSubmitReject}
+            className="bg-white border-2 border-black w-full max-w-sm shadow-[5px_5px_0px_0px_#000]"
+          >
+            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase">
+              <span>Enter Rejected Reason ({rejectModal.section})</span>
+              <button type="button" onClick={() => setRejectModal(null)} className="cursor-pointer">
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3 font-mono text-xs">
+              <textarea
+                rows={4}
+                required
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Type why this section is rejected (shown in Happy Crew app)..."
+                className="w-full border border-black p-2.5 text-xs focus:outline-none focus:bg-neutral-50"
+              />
+              <button
+                type="submit"
+                disabled={!reason.trim()}
+                className="w-full bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 disabled:opacity-40 cursor-pointer"
+              >
+                Submit
+              </button>
             </div>
           </form>
         </div>
       )}
+    </div>
+  );
+}
+
+function Field({ label, value }) {
+  if (value === undefined || value === null || String(value).trim() === '') {
+    return null;
+  }
+  return (
+    <div>
+      <label className="block font-bold mb-0.5 text-[11px]">{label}</label>
+      <input
+        type="text"
+        readOnly
+        value={value}
+        className="w-full border border-black px-2.5 py-1.5 bg-neutral-50 text-xs focus:outline-none"
+      />
+    </div>
+  );
+}
+
+function DocPreview({ label, src }) {
+  if (!src) return null;
+  return (
+    <div>
+      <span className="block font-bold mb-1 text-[10px] uppercase">{label}</span>
+      <img
+        src={src}
+        alt={label}
+        className="w-full h-24 object-cover border border-black bg-neutral-50"
+      />
     </div>
   );
 }

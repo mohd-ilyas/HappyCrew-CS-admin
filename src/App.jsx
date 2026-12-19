@@ -102,14 +102,31 @@ export default function App() {
     () => tickets.filter((t) => t.status === 'CLOSED'),
     [tickets]
   );
-  const pendingKyc = useMemo(
-    () => kycRecords.filter((k) => k.status === 'PENDING'),
+    const pendingKyc = useMemo(
+    () =>
+      kycRecords.filter(
+        (k) =>
+          k.status === 'PENDING' ||
+          k.personalStatus === 'PENDING' ||
+          k.bankStatus === 'PENDING' ||
+          k.vehicleStatus === 'PENDING'
+      ),
     [kycRecords]
   );
+
   const historyKyc = useMemo(
-    () => kycRecords.filter((k) => k.status !== 'PENDING'),
+    () =>
+      kycRecords.filter(
+        (k) =>
+          (k.status && k.status !== 'PENDING') ||
+          (k.personalStatus &&
+            k.personalStatus !== 'PENDING' &&
+            k.bankStatus !== 'PENDING' &&
+            k.vehicleStatus !== 'PENDING')
+      ),
     [kycRecords]
   );
+
 
   function handleLogin(newSession) {
     try {
