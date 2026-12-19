@@ -12,6 +12,7 @@ export default function KycTrackerPage({ records, setRecords }) {
   const [bankModal, setBankModal] = useState(null);
   const [vehicleModal, setVehicleModal] = useState(null);
   const [rejectModal, setRejectModal] = useState(null); // { record, section: 'personal' | 'bank' | 'vehicle' }
+  const [previewImage, setPreviewImage] = useState(null); // { label, src }
   const [reason, setReason] = useState('');
   const [loadingModal, setLoadingModal] = useState(false);
   const [modalError, setModalError] = useState('');
@@ -264,8 +265,8 @@ export default function KycTrackerPage({ records, setRecords }) {
                   <div className="space-y-2">
                     <Field label="Aadhar card Number" value={personalModal.aadharNumber} />
                     <div className="grid grid-cols-2 gap-2.5">
-                      <DocPreview label="Aadhar card Upload (Front)" src={personalModal.aadharFrontUrl} />
-                      <DocPreview label="Aadhar card Upload (Back)" src={personalModal.aadharBackUrl} />
+                      <DocPreview onPreview={setPreviewImage} label="Aadhar card Upload (Front)" src={personalModal.aadharFrontUrl} />
+                      <DocPreview onPreview={setPreviewImage} label="Aadhar card Upload (Back)" src={personalModal.aadharBackUrl} />
                     </div>
                   </div>
                 )}
@@ -274,8 +275,8 @@ export default function KycTrackerPage({ records, setRecords }) {
                   <div className="space-y-2 pt-2 border-t border-black/20">
                     <Field label="Pan card Number" value={personalModal.panNumber} />
                     <div className="grid grid-cols-2 gap-2.5">
-                      <DocPreview label="Pan card Upload (Front)" src={personalModal.panFrontUrl} />
-                      <DocPreview label="Pan card Upload (Back)" src={personalModal.panBackUrl} />
+                      <DocPreview onPreview={setPreviewImage} label="Pan card Upload (Front)" src={personalModal.panFrontUrl} />
+                      <DocPreview onPreview={setPreviewImage} label="Pan card Upload (Back)" src={personalModal.panBackUrl} />
                     </div>
                   </div>
                 )}
@@ -284,16 +285,16 @@ export default function KycTrackerPage({ records, setRecords }) {
                   <div className="space-y-2 pt-2 border-t border-black/20">
                     <Field label="Driving License Number" value={personalModal.dlNumber} />
                     <div className="grid grid-cols-2 gap-2.5">
-                      <DocPreview label="DL Upload (Front)" src={personalModal.dlFrontUrl} />
-                      <DocPreview label="DL Upload (Back)" src={personalModal.dlBackUrl} />
+                      <DocPreview onPreview={setPreviewImage} label="DL Upload (Front)" src={personalModal.dlFrontUrl} />
+                      <DocPreview onPreview={setPreviewImage} label="DL Upload (Back)" src={personalModal.dlBackUrl} />
                     </div>
                   </div>
                 )}
 
                 {(personalModal.fitnessCertUrl || personalModal.policeNocUrl) && (
                   <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-black/20">
-                    <DocPreview label="Fitness Certificate Upload" src={personalModal.fitnessCertUrl} />
-                    <DocPreview label="Police NOC Certificate Upload" src={personalModal.policeNocUrl} />
+                    <DocPreview onPreview={setPreviewImage} label="Fitness Certificate Upload" src={personalModal.fitnessCertUrl} />
+                    <DocPreview onPreview={setPreviewImage} label="Police NOC Certificate Upload" src={personalModal.policeNocUrl} />
                   </div>
                 )}
               </div>
@@ -339,7 +340,7 @@ export default function KycTrackerPage({ records, setRecords }) {
               )}
 
               <div className="border border-black p-3 space-y-3">
-                <DocPreview label="Profile Photo Live Image" src={bankModal.profilePhotoUrl} />
+                <DocPreview onPreview={setPreviewImage} label="Profile Photo Live Image" src={bankModal.profilePhotoUrl} />
                 <Field label="UPI ID [For PayOuts]" value={bankModal.upiId} />
 
                 <div className="pt-2 border-t border-black/20 space-y-2.5">
@@ -423,7 +424,7 @@ export default function KycTrackerPage({ records, setRecords }) {
                   <Field label="Vehicle Color" value={vehicleModal.vehicleColor} />
                   <Field label="AC Available" value={vehicleModal.acAvailable} />
                 </div>
-                <DocPreview label="RC Upload" src={vehicleModal.rcUploadUrl} />
+                <DocPreview onPreview={setPreviewImage} label="RC Upload" src={vehicleModal.rcUploadUrl} />
               </div>
 
               {/* Ownership (Own | Friends / Family | Rent) */}
@@ -468,7 +469,7 @@ export default function KycTrackerPage({ records, setRecords }) {
                       <Field label="Agreement Expiry Date" value={vehicleModal.agreementExpiryDate} />
                     </div>
                     <Field label="Rental Agency Address" value={vehicleModal.rentalAgencyAddress} />
-                    <DocPreview label="Rental Agency Agreement" src={vehicleModal.rentalAgencyAgreementUrl} />
+                    <DocPreview onPreview={setPreviewImage} label="Rental Agency Agreement" src={vehicleModal.rentalAgencyAgreementUrl} />
                   </div>
                 )}
               </div>
@@ -477,12 +478,12 @@ export default function KycTrackerPage({ records, setRecords }) {
               <div className="border border-black p-3">
                 <div className="text-[10px] font-bold uppercase mb-2">Vehicle Photos</div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  <DocPreview label="Profile Photo Live Image" src={vehicleModal.profilePhotoUrl} />
-                  <DocPreview label="Front View" src={vehicleModal.frontViewUrl} />
-                  <DocPreview label="Back View" src={vehicleModal.backViewUrl} />
-                  <DocPreview label="Left Side" src={vehicleModal.leftSideUrl} />
-                  <DocPreview label="Right Side" src={vehicleModal.rightSideUrl} />
-                  <DocPreview label="Front View with Rider" src={vehicleModal.frontViewWithRiderUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Profile Photo Live Image" src={vehicleModal.profilePhotoUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Front View" src={vehicleModal.frontViewUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Back View" src={vehicleModal.backViewUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Left Side" src={vehicleModal.leftSideUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Right Side" src={vehicleModal.rightSideUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Front View with Rider" src={vehicleModal.frontViewWithRiderUrl} />
                 </div>
               </div>
 
@@ -493,7 +494,7 @@ export default function KycTrackerPage({ records, setRecords }) {
                   <Field label="Provider Name" value={vehicleModal.insuranceProvider} />
                   <Field label="Policy Number" value={vehicleModal.policyNumber} />
                 </div>
-                <DocPreview label="Insurance Document Upload" src={vehicleModal.insuranceDocUrl} />
+                <DocPreview onPreview={setPreviewImage} label="Insurance Document Upload" src={vehicleModal.insuranceDocUrl} />
               </div>
 
               {/* PUCC Details */}
@@ -504,7 +505,7 @@ export default function KycTrackerPage({ records, setRecords }) {
                   <Field label="Issue Date" value={vehicleModal.puccIssueDate} />
                   <Field label="Expiry Date" value={vehicleModal.puccExpiryDate} />
                 </div>
-                <DocPreview label="Upload Certificate" src={vehicleModal.puccCertUrl} />
+                <DocPreview onPreview={setPreviewImage} label="Upload Certificate" src={vehicleModal.puccCertUrl} />
               </div>
 
               {/* Permit Details (Auto & Car) */}
@@ -520,7 +521,7 @@ export default function KycTrackerPage({ records, setRecords }) {
                     <Field label="Category" value={vehicleModal.permitCategory} />
                     <Field label="Expiry Date" value={vehicleModal.permitExpiryDate} />
                   </div>
-                  <DocPreview label="Upload Permit" src={vehicleModal.permitDocUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Upload Permit" src={vehicleModal.permitDocUrl} />
                 </div>
               )}
 
@@ -538,6 +539,51 @@ export default function KycTrackerPage({ records, setRecords }) {
                   Reject
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== IMAGE LIGHTBOX PREVIEW MODAL ==================== */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/85 flex items-center justify-center p-4"
+          onClick={() => setPreviewImage(null)}
+        >
+          <div
+            className="bg-white border-2 border-black w-full max-w-3xl shadow-[6px_6px_0px_0px_#000]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase">
+              <span className="flex items-center gap-2">
+                <Eye size={14} />
+                {previewImage.label}
+              </span>
+              <div className="flex items-center gap-3">
+                <a
+                  href={previewImage.src}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline text-[10px] hover:text-neutral-300"
+                >
+                  Open Original
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewImage(null)}
+                  className="cursor-pointer"
+                  title="Close Preview"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+            <div className="p-3 bg-neutral-100 flex items-center justify-center max-h-[82vh] overflow-auto">
+              <img
+                src={previewImage.src}
+                alt={previewImage.label}
+                className="max-w-full max-h-[76vh] object-contain border border-black bg-white"
+              />
             </div>
           </div>
         </div>
@@ -598,16 +644,35 @@ function Field({ label, value }) {
   );
 }
 
-function DocPreview({ label, src }) {
+function DocPreview({ label, src, onPreview }) {
   if (!src) return null;
+  const open = () => onPreview?.({ label, src });
   return (
     <div>
-      <span className="block font-bold mb-1 text-[10px] uppercase">{label}</span>
-      <img
-        src={src}
-        alt={label}
-        className="w-full h-24 object-cover border border-black bg-neutral-50"
-      />
+      <div className="flex items-center justify-between mb-1">
+        <span className="font-bold text-[10px] uppercase">{label}</span>
+        <button
+          type="button"
+          onClick={open}
+          title={`Preview ${label}`}
+          className="inline-flex items-center gap-1 border border-black px-1.5 py-0.5 text-[10px] font-bold uppercase hover:bg-black hover:text-white cursor-pointer"
+        >
+          <Eye size={12} />
+          <span>Preview</span>
+        </button>
+      </div>
+      <div className="relative group cursor-pointer" onClick={open}>
+        <img
+          src={src}
+          alt={label}
+          className="w-full h-24 object-cover border border-black bg-neutral-50"
+        />
+        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+          <span className="bg-white border border-black p-1.5 text-black">
+            <Eye size={16} />
+          </span>
+        </div>
+      </div>
     </div>
   );
 }
