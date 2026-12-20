@@ -1,8 +1,8 @@
 import prisma from '../../_lib/prisma.js';
 import { setCors, sendError } from '../../_lib/cors.js';
 import { DRIVER_FULL_INCLUDE } from '../../_lib/driverLookup.js';
-import { mapDriverToKycRecord, resolveDocUrlsMap } from '../../_lib/mappers.js';
-import { getReviewsMap } from '../../_lib/reviewStore.js';
+import { formatDateTime, mapDriverToKycRecord, resolveDocUrlsMap } from '../../_lib/mappers.js';
+import { getAuditLogs, getReviewsMap } from '../../_lib/reviewStore.js';
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
@@ -49,14 +49,45 @@ export default async function handler(req, res) {
     }
 
     if (scope === 'history') {
-      const history = mapped.filter(
-        (item) =>
-          item.status !== 'PENDING' &&
-          item.personalStatus !== 'PENDING' &&
-          item.bankStatus !== 'PENDING' &&
-          item.vehicleStatus !== 'PENDING'
-      );
-      return res.status(200).json({ ok: true, records: history });
+      const logs = await getAuditLogs(300);
+      if (logs.length > 0) {
+        const formattedLogs = logs.map((l) => ({
+          id: l.id,
+          driverId: l.driver_id,
+          crewId: l.crew_id,
+          fullName: l.full_name,
+          section: l.section,
+          action: l.action,
+          reason: l.reason || '',
+          reviewedAt: formatDateTime(l.created_at),
+        }));
+        return res.status(200).json({ ok: true, records: formattedLogs });
+      }
+
+      // Fallback for actions performed before cs_kyc_audit_logs existed: expand per-section
+      const expanded = [];
+      for (const item of mapped) {
+        const sections = [
+          { key: 'PERSONAL', status: item.personalStatus, reason: item.rejectionReasons?.personal || '' },
+          { key: 'BANK', status: item.bankStatus, reason: item.rejectionReasons?.bank || '' },
+          { key: 'VEHICLE', status: item.vehicleStatus, reason: item.rejectionReasons?.vehicle || '' },
+        ];
+        for (const s of sections) {
+          if (s.status && s.status !== 'PENDING') {
+            expanded.push({
+              id: `${item.id}-${s.key}`,
+              driverId: item.driverId,
+              crewId: item.crewId,
+              fullName: item.fullName,
+              section: s.key,
+              action: s.status,
+              reason: s.status === 'REJECTED' ? s.reason : '',
+              reviewedAt: item.reviewedAt || '—',
+            });
+          }
+        }
+      }
+      return res.status(200).json({ ok: true, records: expanded });
     }
 
     return res.status(200).json({ ok: true, records: mapped });

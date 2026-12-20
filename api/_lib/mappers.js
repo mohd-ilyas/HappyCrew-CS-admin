@@ -25,7 +25,7 @@ function calculateAge(dobValue) {
   return age >= 0 ? String(age) : '';
 }
 
-function formatDateTime(value) {
+export function formatDateTime(value) {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';

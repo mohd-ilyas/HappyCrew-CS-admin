@@ -16,6 +16,7 @@ import {
   closeTicket,
   createTravel,
   getCrew,
+  getKycHistory,
   getKycQueue,
   getTickets,
   getTravels,
@@ -62,6 +63,7 @@ export default function App() {
 
   const [tickets, setTickets] = useState([]);
   const [kycRecords, setKycRecords] = useState([]);
+  const [kycHistory, setKycHistory] = useState([]);
   const [crewList, setCrewList] = useState([]);
   const [travelsList, setTravelsList] = useState([]);
 
@@ -72,15 +74,17 @@ export default function App() {
     async function loadDashboardData() {
       setLoading(true);
       try {
-        const [ticketsRes, kycRes, crewRes, travelsRes] = await Promise.allSettled([
+        const [ticketsRes, kycRes, kycHistoryRes, crewRes, travelsRes] = await Promise.allSettled([
           getTickets(),
           getKycQueue(),
+          getKycHistory(),
           getCrew(),
           getTravels(),
         ]);
         if (!cancelled) {
           setTickets(ticketsRes.status === 'fulfilled' ? ticketsRes.value : []);
           setKycRecords(kycRes.status === 'fulfilled' ? kycRes.value : []);
+          setKycHistory(kycHistoryRes.status === 'fulfilled' ? kycHistoryRes.value : []);
           setCrewList(crewRes.status === 'fulfilled' ? crewRes.value : []);
           setTravelsList(travelsRes.status === 'fulfilled' ? travelsRes.value : []);
         }
@@ -93,9 +97,14 @@ export default function App() {
 
     const unsubscribe = subscribeToDriverRealtime(async () => {
       try {
-        const [kycData, crewData] = await Promise.all([getKycQueue(), getCrew()]);
+        const [kycData, historyData, crewData] = await Promise.all([
+          getKycQueue(),
+          getKycHistory(),
+          getCrew(),
+        ]);
         if (!cancelled) {
           setKycRecords(kycData);
+          setKycHistory(historyData);
           setCrewList(crewData);
         }
       } catch {
@@ -269,11 +278,12 @@ export default function App() {
                 <KycTrackerPage
                   records={pendingKyc}
                   setRecords={setKycRecords}
+                  onAddHistoryLog={(entry) => setKycHistory((prev) => [entry, ...prev])}
                 />
               )}
 
               {activeTab === 'kyc-history' && (
-                <KycHistoryPage records={historyKyc} />
+                <KycHistoryPage records={kycHistory} />
               )}
 
               {activeTab === 'crew-data' && (

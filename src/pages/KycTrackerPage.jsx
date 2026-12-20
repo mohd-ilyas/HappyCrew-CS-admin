@@ -7,7 +7,7 @@ import {
   updateKycStatusByCrewId,
 } from '../services/csApi';
 
-export default function KycTrackerPage({ records, setRecords }) {
+export default function KycTrackerPage({ records, setRecords, onAddHistoryLog }) {
   const [personalModal, setPersonalModal] = useState(null);
   const [bankModal, setBankModal] = useState(null);
   const [vehicleModal, setVehicleModal] = useState(null);
@@ -50,18 +50,29 @@ export default function KycTrackerPage({ records, setRecords }) {
           : 'vehicleStatus';
     const prevSnapshot = { ...record };
 
+    const nowIst = new Date().toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+
     // Optimistic instant UI update & modal close
     updateRecord(record.crewId, {
       [statusField]: 'APPROVED',
-      reviewedAt: new Date().toLocaleString('en-IN', {
-        timeZone: 'Asia/Kolkata',
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      }),
+      reviewedAt: nowIst,
+    });
+    onAddHistoryLog?.({
+      id: `${Date.now()}-${section}`,
+      crewId: record.crewId,
+      fullName: record.fullName,
+      section: section.toUpperCase(),
+      action: 'APPROVED',
+      reason: '',
+      reviewedAt: nowIst,
     });
     if (section === 'personal') setPersonalModal(null);
     if (section === 'bank') setBankModal(null);
@@ -98,20 +109,31 @@ export default function KycTrackerPage({ records, setRecords }) {
           : 'vehicleStatus';
     const prevSnapshot = { ...record };
 
+    const nowIst = new Date().toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+
     // Optimistic instant UI update & modal close
     updateRecord(record.crewId, {
       [statusField]: 'REJECTED',
       status: 'REJECTED',
       rejectionReason: `${section.toUpperCase()}: ${trimmedReason}`,
-      reviewedAt: new Date().toLocaleString('en-IN', {
-        timeZone: 'Asia/Kolkata',
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      }),
+      reviewedAt: nowIst,
+    });
+    onAddHistoryLog?.({
+      id: `${Date.now()}-${section}`,
+      crewId: record.crewId,
+      fullName: record.fullName,
+      section: section.toUpperCase(),
+      action: 'REJECTED',
+      reason: trimmedReason,
+      reviewedAt: nowIst,
     });
     setRejectModal(null);
     setPersonalModal(null);

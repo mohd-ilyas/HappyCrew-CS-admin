@@ -2,7 +2,7 @@ import prisma from '../../_lib/prisma.js';
 import { setCors, sendError } from '../../_lib/cors.js';
 import { DRIVER_FULL_INCLUDE, findDriverByIdOrCrewId } from '../../_lib/driverLookup.js';
 import { mapDriverToKycRecord, resolveDocUrlsMap } from '../../_lib/mappers.js';
-import { getReviewByDriverId, saveReview } from '../../_lib/reviewStore.js';
+import { appendAuditLog, getReviewByDriverId, saveReview } from '../../_lib/reviewStore.js';
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
@@ -127,7 +127,17 @@ export default async function handler(req, res) {
         .map(([k, val]) => `${k.toUpperCase()}: ${val}`)
         .join(' | ');
 
-      await saveReview(driver.id, combinedReason, existingDetails);
+      await Promise.all([
+        saveReview(driver.id, combinedReason, existingDetails),
+        appendAuditLog({
+          driverId: driver.id,
+          crewId: driver.crewId || driver.id,
+          fullName: driver.fullName,
+          section: sectionKey,
+          action: status || (isApproved ? 'APPROVED' : 'REJECTED'),
+          reason: isRejected ? reason : '',
+        }),
+      ]);
 
       const finalDriver = await prisma.driverProfile.update({
         where: { id: driver.id },
