@@ -23,46 +23,22 @@ export default function KycTrackerPage({ records, setRecords }) {
     );
   };
 
-  const handleOpenPersonal = async (row) => {
+  const handleOpenPersonal = (row) => {
     setModalError('');
-    setLoadingModal(true);
+    setLoadingModal(false);
     setPersonalModal({ ...row, ...(row.personalKyc || {}) });
-    try {
-      const details = await fetchPersonalKycByCrewId(row.crewId);
-      setPersonalModal((prev) => (prev ? { ...row, ...details } : null));
-    } catch (err) {
-      setModalError(err.message || 'Failed to load Personal KYC.');
-    } finally {
-      setLoadingModal(false);
-    }
   };
 
-  const handleOpenBank = async (row) => {
+  const handleOpenBank = (row) => {
     setModalError('');
-    setLoadingModal(true);
+    setLoadingModal(false);
     setBankModal({ ...row, ...(row.bankKyc || {}) });
-    try {
-      const details = await fetchBankKycByCrewId(row.crewId);
-      setBankModal((prev) => (prev ? { ...row, ...details } : null));
-    } catch (err) {
-      setModalError(err.message || 'Failed to load Bank KYC.');
-    } finally {
-      setLoadingModal(false);
-    }
   };
 
-  const handleOpenVehicle = async (row) => {
+  const handleOpenVehicle = (row) => {
     setModalError('');
-    setLoadingModal(true);
+    setLoadingModal(false);
     setVehicleModal({ ...row, ...(row.vehicleKyc || {}) });
-    try {
-      const details = await fetchVehicleKycByCrewId(row.crewId);
-      setVehicleModal((prev) => (prev ? { ...row, ...details } : null));
-    } catch (err) {
-      setModalError(err.message || 'Failed to load Vehicle KYC.');
-    } finally {
-      setLoadingModal(false);
-    }
   };
 
   const handleApprove = async (record, section) => {
