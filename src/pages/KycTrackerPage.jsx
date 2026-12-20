@@ -51,7 +51,18 @@ export default function KycTrackerPage({ records, setRecords }) {
     const prevSnapshot = { ...record };
 
     // Optimistic instant UI update & modal close
-    updateRecord(record.crewId, { [statusField]: 'APPROVED' });
+    updateRecord(record.crewId, {
+      [statusField]: 'APPROVED',
+      reviewedAt: new Date().toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      }),
+    });
     if (section === 'personal') setPersonalModal(null);
     if (section === 'bank') setBankModal(null);
     if (section === 'vehicle') setVehicleModal(null);
@@ -92,6 +103,15 @@ export default function KycTrackerPage({ records, setRecords }) {
       [statusField]: 'REJECTED',
       status: 'REJECTED',
       rejectionReason: `${section.toUpperCase()}: ${trimmedReason}`,
+      reviewedAt: new Date().toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      }),
     });
     setRejectModal(null);
     setPersonalModal(null);
