@@ -66,16 +66,28 @@ export default function KycTrackerPage({ records, setRecords }) {
   };
 
   const handleApprove = async (record, section) => {
+    const statusField =
+      section === 'personal'
+        ? 'personalStatus'
+        : section === 'bank'
+          ? 'bankStatus'
+          : 'vehicleStatus';
+    const prevSnapshot = { ...record };
+
+    // Optimistic instant UI update & modal close
+    updateRecord(record.crewId, { [statusField]: 'APPROVED' });
+    if (section === 'personal') setPersonalModal(null);
+    if (section === 'bank') setBankModal(null);
+    if (section === 'vehicle') setVehicleModal(null);
+
     try {
       const updated = await updateKycStatusByCrewId(record.crewId, {
         section,
         status: 'APPROVED',
       });
       updateRecord(record.crewId, updated);
-      if (section === 'personal') setPersonalModal(null);
-      if (section === 'bank') setBankModal(null);
-      if (section === 'vehicle') setVehicleModal(null);
     } catch (err) {
+      updateRecord(record.crewId, prevSnapshot);
       setModalError(err.message || `Failed to approve ${section} KYC.`);
     }
   };
@@ -90,19 +102,36 @@ export default function KycTrackerPage({ records, setRecords }) {
     if (!reason.trim() || !rejectModal) return;
 
     const { record, section } = rejectModal;
+    const trimmedReason = reason.trim();
+    const statusField =
+      section === 'personal'
+        ? 'personalStatus'
+        : section === 'bank'
+          ? 'bankStatus'
+          : 'vehicleStatus';
+    const prevSnapshot = { ...record };
+
+    // Optimistic instant UI update & modal close
+    updateRecord(record.crewId, {
+      [statusField]: 'REJECTED',
+      status: 'REJECTED',
+      rejectionReason: `${section.toUpperCase()}: ${trimmedReason}`,
+    });
+    setRejectModal(null);
+    setPersonalModal(null);
+    setBankModal(null);
+    setVehicleModal(null);
+    setReason('');
+
     try {
       const updated = await updateKycStatusByCrewId(record.crewId, {
         section,
         status: 'REJECTED',
-        reason: reason.trim(),
+        reason: trimmedReason,
       });
       updateRecord(record.crewId, updated);
-      setRejectModal(null);
-      setPersonalModal(null);
-      setBankModal(null);
-      setVehicleModal(null);
-      setReason('');
     } catch (err) {
+      updateRecord(record.crewId, prevSnapshot);
       setModalError(err.message || `Failed to reject ${section} KYC.`);
     }
   };

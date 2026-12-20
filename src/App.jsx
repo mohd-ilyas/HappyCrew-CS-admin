@@ -180,8 +180,20 @@ export default function App() {
   }
 
   async function handleToggleCrewStatus(crewId) {
-    const updated = await toggleCrewStatus(crewId);
-    setCrewList((prev) => prev.map((c) => (c.crewId === crewId ? updated : c)));
+    setCrewList((prev) =>
+      prev.map((c) =>
+        c.crewId === crewId
+          ? { ...c, status: c.status === 'ACTIVE' ? 'BLOCKED' : 'ACTIVE' }
+          : c
+      )
+    );
+    try {
+      const updated = await toggleCrewStatus(crewId);
+      setCrewList((prev) => prev.map((c) => (c.crewId === crewId ? updated : c)));
+    } catch {
+      // revert on error by reloading crew list
+      getCrew().then(setCrewList).catch(() => {});
+    }
   }
 
   async function handleCreateTravel(payload) {

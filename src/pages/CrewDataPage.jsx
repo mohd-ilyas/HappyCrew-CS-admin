@@ -72,18 +72,34 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
   };
 
   const applyVehicleDecision = async (crewId, vehicleId, status, reason = '') => {
-    const updated = await updateCrewVehicleStatus(crewId, vehicleId, { status, reason });
+    // Optimistic instant UI update & close modals
     setCrewVehiclesModal((prev) =>
       prev
         ? {
             ...prev,
-            vehicles: prev.vehicles.map((v) => (v.vehicleId === vehicleId ? updated : v)),
+            vehicles: prev.vehicles.map((v) =>
+              v.vehicleId === vehicleId ? { ...v, status, reason } : v
+            ),
           }
         : prev
     );
     setSelectedVehicle(null);
     setReasonModal(null);
     setReasonText('');
+
+    try {
+      const updated = await updateCrewVehicleStatus(crewId, vehicleId, { status, reason });
+      setCrewVehiclesModal((prev) =>
+        prev
+          ? {
+              ...prev,
+              vehicles: prev.vehicles.map((v) => (v.vehicleId === vehicleId ? updated : v)),
+            }
+          : prev
+      );
+    } catch {
+      // ignore transient errors; next sync reconciles
+    }
   };
 
   const handleSubmitReason = async (e) => {

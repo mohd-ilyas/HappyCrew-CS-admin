@@ -30,61 +30,65 @@ export default async function handler(req, res) {
       const isApproved = status === 'APPROVED';
       const isRejected = status === 'REJECTED';
 
-      if ((section === 'personal' || (!section && isRejected)) && driver.kyc) {
-        await prisma.driverKyc.update({
-          where: { driverId: driver.id },
-          data: { verified: isApproved },
-        });
-        await prisma.driverDocument.updateMany({
-          where: {
-            driverId: driver.id,
-            field: {
-              in: [
-                'aadhaar_front',
-                'aadhaar_back',
-                'pan_front',
-                'pan_back',
-                'driving_license_front',
-                'driving_license_back',
-                'fitness_certificate',
-                'police_noc',
-                'profile_photo',
-              ],
-            },
-          },
-          data: { verified: isApproved },
-        });
-      }
-      if ((section === 'bank' || (!section && isRejected)) && driver.bank) {
-        await prisma.driverBankDetails.update({
-          where: { driverId: driver.id },
-          data: { locked: isApproved },
-        });
-      }
-      if (section === 'vehicle') {
-        await prisma.driverDocument.updateMany({
-          where: {
-            driverId: driver.id,
-            field: {
-              in: [
-                'vehicle_rc',
-                'fitness_certificate',
-                'insurance_document',
-                'pucc_document',
-                'permit_document',
-                'vehicle_front',
-                'vehicle_back',
-                'vehicle_left',
-                'vehicle_right',
-                'vehicle_with_rider',
-                'number_plate_photo',
-                'rental_agreement',
-              ],
-            },
-          },
-          data: { verified: isApproved },
-        });
-      }
+      await Promise.all([
+        (section === 'personal' || (!section && isRejected)) && driver.kyc
+          ? prisma.driverKyc.update({
+              where: { driverId: driver.id },
+              data: { verified: isApproved },
+            })
+          : Promise.resolve(),
+        (section === 'personal' || (!section && isRejected)) && driver.kyc
+          ? prisma.driverDocument.updateMany({
+              where: {
+                driverId: driver.id,
+                field: {
+                  in: [
+                    'aadhaar_front',
+                    'aadhaar_back',
+                    'pan_front',
+                    'pan_back',
+                    'driving_license_front',
+                    'driving_license_back',
+                    'fitness_certificate',
+                    'police_noc',
+                    'profile_photo',
+                  ],
+                },
+              },
+              data: { verified: isApproved },
+            })
+          : Promise.resolve(),
+        (section === 'bank' || (!section && isRejected)) && driver.bank
+          ? prisma.driverBankDetails.update({
+              where: { driverId: driver.id },
+              data: { locked: isApproved },
+            })
+          : Promise.resolve(),
+        section === 'vehicle'
+          ? prisma.driverDocument.updateMany({
+              where: {
+                driverId: driver.id,
+                field: {
+                  in: [
+                    'vehicle_rc',
+                    'fitness_certificate',
+                    'insurance_document',
+                    'pucc_document',
+                    'permit_document',
+                    'vehicle_front',
+                    'vehicle_back',
+                    'vehicle_left',
+                    'vehicle_right',
+                    'vehicle_with_rider',
+                    'number_plate_photo',
+                    'rental_agreement',
+                  ],
+                },
+              },
+              data: { verified: isApproved },
+            })
+          : Promise.resolve(),
+      ]);
 
       // Refresh driver to compute overall onboardingStatus
       const refreshed = await prisma.driverProfile.findUnique({
