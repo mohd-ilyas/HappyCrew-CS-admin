@@ -1,0 +1,80 @@
+import prisma from './prisma.js';
+
+let tableEnsured = false;
+
+async function ensureReviewTable() {
+  if (tableEnsured) return;
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS cs_kyc_reviews (
+      driver_id TEXT PRIMARY KEY,
+      rejection_reason TEXT,
+      rejection_details JSONB DEFAULT '{}'::jsonb,
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  tableEnsured = true;
+}
+
+export async function getReviewsMap() {
+  try {
+    await ensureReviewTable();
+    const rows = await prisma.$queryRawUnsafe(
+      `SELECT driver_id, rejection_reason, rejection_details FROM cs_kyc_reviews`
+    );
+    const map = {};
+    for (const row of rows || []) {
+      map[row.driver_id] = {
+        rejectionReason: row.rejection_reason || '',
+        rejectionDetails:
+          row.rejection_details && typeof row.rejection_details === 'object'
+            ? row.rejection_details
+            : {},
+      };
+    }
+    return map;
+  } catch {
+    return {};
+  }
+}
+
+export async function getReviewByDriverId(driverId) {
+  try {
+    await ensureReviewTable();
+    const rows = await prisma.$queryRawUnsafe(
+      `SELECT driver_id, rejection_reason, rejection_details FROM cs_kyc_reviews WHERE driver_id = $1`,
+      String(driverId)
+    );
+    const row = rows?.[0];
+    if (!row) return { rejectionReason: '', rejectionDetails: {} };
+    return {
+      rejectionReason: row.rejection_reason || '',
+      rejectionDetails:
+        row.rejection_details && typeof row.rejection_details === 'object'
+          ? row.rejection_details
+          : {},
+    };
+  } catch {
+    return { rejectionReason: '', rejectionDetails: {} };
+  }
+}
+
+export async function saveReview(driverId, rejectionReason, rejectionDetails) {
+  try {
+    await ensureReviewTable();
+    await prisma.$executeRawUnsafe(
+      `
+      INSERT INTO cs_kyc_reviews (driver_id, rejection_reason, rejection_details, updated_at)
+      VALUES ($1, $2, $3::jsonb, NOW())
+      ON CONFLICT (driver_id) DO UPDATE SET
+        rejection_reason = EXCLUDED.rejection_reason,
+        rejection_details = EXCLUDED.rejection_details,
+        updated_at = NOW()
+      `,
+      String(driverId),
+      rejectionReason || null,
+      JSON.stringify(rejectionDetails || {})
+    );
+  } catch {
+    // Non-fatal: never break KYC updates if review log fails
+  }
+}

@@ -1,6 +1,7 @@
 import prisma from '../_lib/prisma.js';
 import { setCors, sendError } from '../_lib/cors.js';
 import { DRIVER_FULL_INCLUDE, findDriverByIdOrCrewId } from '../_lib/driverLookup.js';
+import { getReviewByDriverId } from '../_lib/reviewStore.js';
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
@@ -13,11 +14,18 @@ export default async function handler(req, res) {
     if (!existing) return sendError(res, 404, 'Driver not found');
 
     if (req.method === 'GET') {
+      const review = await getReviewByDriverId(existing.id);
       return res.status(200).json({
         ok: true,
         canResubmit: existing.onboardingStatus === 'rejected',
         resubmitEnabled: existing.onboardingStatus === 'rejected',
-        driver: existing,
+        rejectionReason: review.rejectionReason || null,
+        rejectionDetails: review.rejectionDetails || {},
+        driver: {
+          ...existing,
+          rejectionReason: review.rejectionReason || null,
+          rejectionDetails: review.rejectionDetails || {},
+        },
       });
     }
 

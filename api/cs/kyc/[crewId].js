@@ -2,6 +2,7 @@ import prisma from '../../_lib/prisma.js';
 import { setCors, sendError } from '../../_lib/cors.js';
 import { DRIVER_FULL_INCLUDE, findDriverByIdOrCrewId } from '../../_lib/driverLookup.js';
 import { mapDriverToKycRecord, resolveDocUrlsMap } from '../../_lib/mappers.js';
+import { getReviewByDriverId, saveReview } from '../../_lib/reviewStore.js';
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
@@ -14,10 +15,13 @@ export default async function handler(req, res) {
     if (!driver) return sendError(res, 404, `Driver not found for ${crewId}`);
 
     if (req.method === 'GET') {
-      const signedUrlMap = await resolveDocUrlsMap(driver.documents || []);
+      const [signedUrlMap, review] = await Promise.all([
+        resolveDocUrlsMap(driver.documents || []),
+        getReviewByDriverId(driver.id),
+      ]);
       return res.status(200).json({
         ok: true,
-        record: mapDriverToKycRecord(driver, signedUrlMap),
+        record: mapDriverToKycRecord({ ...driver, ...review }, signedUrlMap),
       });
     }
 
@@ -105,10 +109,8 @@ export default async function handler(req, res) {
         }
       }
 
-      const existingDetails =
-        refreshed.rejectionDetails && typeof refreshed.rejectionDetails === 'object'
-          ? { ...refreshed.rejectionDetails }
-          : {};
+      const prevReview = await getReviewByDriverId(driver.id);
+      const existingDetails = { ...(prevReview.rejectionDetails || {}) };
       const sectionKey = section || 'overall';
       if (isRejected && reason) {
         existingDetails[sectionKey] = reason;
@@ -121,12 +123,12 @@ export default async function handler(req, res) {
         .map(([k, val]) => `${k.toUpperCase()}: ${val}`)
         .join(' | ');
 
+      await saveReview(driver.id, combinedReason, existingDetails);
+
       const finalDriver = await prisma.driverProfile.update({
         where: { id: driver.id },
         data: {
           onboardingStatus: nextOnboarding,
-          rejectionReason: combinedReason || null,
-          rejectionDetails: existingDetails,
           ...(isRejected ? { isOnline: false } : {}),
         },
         include: DRIVER_FULL_INCLUDE,
@@ -137,7 +139,14 @@ export default async function handler(req, res) {
         ok: true,
         canResubmit: finalDriver.onboardingStatus === 'rejected',
         resubmitEnabled: finalDriver.onboardingStatus === 'rejected',
-        record: mapDriverToKycRecord(finalDriver, signedUrlMap),
+        record: mapDriverToKycRecord(
+          {
+            ...finalDriver,
+            rejectionReason: combinedReason,
+            rejectionDetails: existingDetails,
+          },
+          signedUrlMap
+        ),
       });
     }
 

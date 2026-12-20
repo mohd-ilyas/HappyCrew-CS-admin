@@ -2,6 +2,7 @@ import prisma from '../../_lib/prisma.js';
 import { setCors, sendError } from '../../_lib/cors.js';
 import { DRIVER_FULL_INCLUDE } from '../../_lib/driverLookup.js';
 import { mapDriverToKycRecord, resolveDocUrlsMap } from '../../_lib/mappers.js';
+import { getReviewsMap } from '../../_lib/reviewStore.js';
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
@@ -21,8 +22,20 @@ export default async function handler(req, res) {
     });
 
     const allDocs = drivers.flatMap((d) => d.documents || []);
-    const signedUrlMap = await resolveDocUrlsMap(allDocs);
-    const mapped = drivers.map((d) => mapDriverToKycRecord(d, signedUrlMap));
+    const [signedUrlMap, reviewsMap] = await Promise.all([
+      resolveDocUrlsMap(allDocs),
+      getReviewsMap(),
+    ]);
+    const mapped = drivers.map((d) =>
+      mapDriverToKycRecord(
+        {
+          ...d,
+          rejectionReason: reviewsMap[d.id]?.rejectionReason || '',
+          rejectionDetails: reviewsMap[d.id]?.rejectionDetails || {},
+        },
+        signedUrlMap
+      )
+    );
 
     if (scope === 'queue') {
       const queue = mapped.filter(
