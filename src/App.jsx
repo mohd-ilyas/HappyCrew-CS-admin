@@ -268,7 +268,7 @@ export default function App() {
               {activeTab === 'kyc-tracker' && (
                 <KycTrackerPage
                   records={pendingKyc}
-                  onKycDecision={handleKycDecision}
+                  setRecords={setKycRecords}
                 />
               )}
 
