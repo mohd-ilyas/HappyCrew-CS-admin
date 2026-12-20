@@ -29,7 +29,7 @@ export default function KycTrackerPage({ records, setRecords }) {
     setPersonalModal({ ...row, ...(row.personalKyc || {}) });
     try {
       const details = await fetchPersonalKycByCrewId(row.crewId);
-      setPersonalModal({ ...row, ...details });
+      setPersonalModal((prev) => (prev ? { ...row, ...details } : null));
     } catch (err) {
       setModalError(err.message || 'Failed to load Personal KYC.');
     } finally {
@@ -43,7 +43,7 @@ export default function KycTrackerPage({ records, setRecords }) {
     setBankModal({ ...row, ...(row.bankKyc || {}) });
     try {
       const details = await fetchBankKycByCrewId(row.crewId);
-      setBankModal({ ...row, ...details });
+      setBankModal((prev) => (prev ? { ...row, ...details } : null));
     } catch (err) {
       setModalError(err.message || 'Failed to load Bank KYC.');
     } finally {
@@ -57,7 +57,7 @@ export default function KycTrackerPage({ records, setRecords }) {
     setVehicleModal({ ...row, ...(row.vehicleKyc || {}) });
     try {
       const details = await fetchVehicleKycByCrewId(row.crewId);
-      setVehicleModal({ ...row, ...details });
+      setVehicleModal((prev) => (prev ? { ...row, ...details } : null));
     } catch (err) {
       setModalError(err.message || 'Failed to load Vehicle KYC.');
     } finally {

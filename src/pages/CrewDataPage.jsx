@@ -43,7 +43,7 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
     setPersonalModal({ crewId: crew.crewId, fullName: crew.fullName, mobile: crew.number });
     try {
       const details = await fetchPersonalKycByCrewId(crew.crewId);
-      setPersonalModal(details);
+      setPersonalModal((prev) => (prev ? details : null));
     } finally {
       setLoadingKyc(false);
     }
@@ -54,7 +54,7 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
     setBankModal({ crewId: crew.crewId, fullName: crew.fullName });
     try {
       const details = await fetchBankKycByCrewId(crew.crewId);
-      setBankModal(details);
+      setBankModal((prev) => (prev ? details : null));
     } finally {
       setLoadingKyc(false);
     }
@@ -65,7 +65,7 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
     setCrewVehiclesModal({ crew, vehicles: [] });
     try {
       const vehicles = await fetchVehiclesByCrewId(crew.crewId);
-      setCrewVehiclesModal({ crew, vehicles });
+      setCrewVehiclesModal((prev) => (prev ? { crew, vehicles } : null));
     } finally {
       setLoadingVehicles(false);
     }
