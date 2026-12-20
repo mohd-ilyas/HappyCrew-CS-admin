@@ -660,7 +660,7 @@ function ModalActionButtons({ isApproved, onApprove, onReject }) {
     <div className="pt-3 border-t border-black space-y-2">
       {isApproved && (
         <div className="p-2 text-center font-bold uppercase border border-black bg-neutral-100 text-[11px]">
-          Already Approved — Actions Locked
+          Already Approved
         </div>
       )}
       <div className="flex items-center gap-2">
