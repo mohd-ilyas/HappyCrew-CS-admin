@@ -1,9 +1,20 @@
 import React, { useState, useMemo } from 'react';
 import { Eye, X, Search } from 'lucide-react';
-import { fetchVehiclesByCrewId, updateCrewVehicleStatus } from '../services/csApi';
+import {
+  fetchBankKycByCrewId,
+  fetchPersonalKycByCrewId,
+  fetchVehiclesByCrewId,
+  updateCrewVehicleStatus,
+} from '../services/csApi';
 
 export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Personal & Bank KYC read-only modals
+  const [personalModal, setPersonalModal] = useState(null);
+  const [bankModal, setBankModal] = useState(null);
+  const [loadingKyc, setLoadingKyc] = useState(false);
+  const [previewImage, setPreviewImage] = useState(null);
 
   // Modal 1: Vehicle Details list for a crew member
   const [crewVehiclesModal, setCrewVehiclesModal] = useState(null); // { crew, vehicles: [] }
@@ -26,6 +37,28 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
         (c.number || '').includes(q)
     );
   }, [crewList, searchQuery]);
+
+  const handleOpenPersonal = async (crew) => {
+    setLoadingKyc(true);
+    setPersonalModal({ crewId: crew.crewId, fullName: crew.fullName, mobile: crew.number });
+    try {
+      const details = await fetchPersonalKycByCrewId(crew.crewId);
+      setPersonalModal(details);
+    } finally {
+      setLoadingKyc(false);
+    }
+  };
+
+  const handleOpenBank = async (crew) => {
+    setLoadingKyc(true);
+    setBankModal({ crewId: crew.crewId, fullName: crew.fullName });
+    try {
+      const details = await fetchBankKycByCrewId(crew.crewId);
+      setBankModal(details);
+    } finally {
+      setLoadingKyc(false);
+    }
+  };
 
   const handleOpenVehicles = async (crew) => {
     setLoadingVehicles(true);
@@ -90,6 +123,8 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
               <th className="p-2.5 border-r border-white/25">Full Name</th>
               <th className="p-2.5 border-r border-white/25">Number</th>
               <th className="p-2.5 border-r border-white/25 text-center">No of Vehicles</th>
+              <th className="p-2.5 border-r border-white/25 text-center">Personal KYC</th>
+              <th className="p-2.5 border-r border-white/25 text-center">Bank KYC</th>
               <th className="p-2.5 border-r border-white/25 text-center">View Vehicles</th>
               <th className="p-2.5 border-r border-white/25">Referred by</th>
               <th className="p-2.5 border-r border-white/25">Referred to</th>
@@ -99,7 +134,7 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
           <tbody>
             {filteredCrew.length === 0 ? (
               <tr>
-                <td colSpan={9} className="p-6 text-center text-neutral-500 uppercase">
+                <td colSpan={11} className="p-6 text-center text-neutral-500 uppercase">
                   No crew records found.
                 </td>
               </tr>
@@ -111,6 +146,24 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
                   <td className="p-2.5 border-r border-black font-semibold">{c.fullName}</td>
                   <td className="p-2.5 border-r border-black">{c.number}</td>
                   <td className="p-2.5 border-r border-black text-center font-bold">{c.noOfVehicles}</td>
+                  <td className="p-2.5 border-r border-black text-center">
+                    <button
+                      onClick={() => handleOpenPersonal(c)}
+                      className="inline-flex items-center justify-center border border-black p-1.5 hover:bg-black hover:text-white cursor-pointer"
+                      title="View Personal KYC"
+                    >
+                      <Eye size={14} />
+                    </button>
+                  </td>
+                  <td className="p-2.5 border-r border-black text-center">
+                    <button
+                      onClick={() => handleOpenBank(c)}
+                      className="inline-flex items-center justify-center border border-black p-1.5 hover:bg-black hover:text-white cursor-pointer"
+                      title="View Bank KYC"
+                    >
+                      <Eye size={14} />
+                    </button>
+                  </td>
                   <td className="p-2.5 border-r border-black text-center">
                     <button
                       onClick={() => handleOpenVehicles(c)}
@@ -313,6 +366,229 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
           </form>
         </div>
       )}
+
+      {/* ==================== MODAL 4: CREW PERSONAL KYC (READ-ONLY) ==================== */}
+      {personalModal && (
+        <div className="fixed inset-0 z-40 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white border-2 border-black w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-[5px_5px_0px_0px_#000]">
+            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase sticky top-0 z-10">
+              <span>Personal KYC — {personalModal.crewId}</span>
+              <button onClick={() => setPersonalModal(null)} className="cursor-pointer">
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-4 font-mono text-xs">
+              {loadingKyc && (
+                <div className="p-2 text-center uppercase border border-black bg-neutral-50">
+                  Fetching Personal KYC...
+                </div>
+              )}
+
+              <div className="border border-black p-3 space-y-2.5">
+                <div className="flex flex-col sm:flex-row gap-3 items-start">
+                  <div className="flex-1 w-full space-y-2.5">
+                    <CrewField label="Full Name as per Aadhar" value={personalModal.fullName} />
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <CrewField label="Mobile Number" value={personalModal.mobile} />
+                      <CrewField label="Gmail [Optional]" value={personalModal.gmail || personalModal.email} />
+                    </div>
+                    <CrewField label="UserName" value={personalModal.username} />
+                  </div>
+                  <div className="w-28 shrink-0 self-center sm:self-start">
+                    <span className="block font-bold mb-1 text-[10px] uppercase text-center">
+                      Live Photo
+                    </span>
+                    {personalModal.profilePhotoUrl ? (
+                      <div
+                        className="relative group cursor-pointer border-2 border-black bg-neutral-50 w-28 h-36 overflow-hidden"
+                        onClick={() =>
+                          setPreviewImage({
+                            label: 'Live Profile Photo',
+                            src: personalModal.profilePhotoUrl,
+                          })
+                        }
+                      >
+                        <img
+                          src={personalModal.profilePhotoUrl}
+                          alt="Live Profile Photo"
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                          <span className="bg-white border border-black p-1 text-black">
+                            <Eye size={14} />
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="w-28 h-36 border-2 border-dashed border-black/50 bg-neutral-50 flex items-center justify-center text-[10px] text-neutral-500 text-center p-2 uppercase">
+                        No Live Photo
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5">
+                  <CrewField label="DOB" value={personalModal.dob} />
+                  <CrewField label="AGE" value={personalModal.age} />
+                  <CrewField label="Your Gender" value={personalModal.gender} />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <CrewField label="Languages Known" value={personalModal.languagesKnown} />
+                  <CrewField label="Referral Code" value={personalModal.referralCode} />
+                </div>
+              </div>
+
+              <div className="border border-black p-3 space-y-3">
+                <CrewField
+                  label="Aadhar card Number"
+                  value={personalModal.aadharNumber || personalModal.aadhaarNumber}
+                />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <CrewDocPreview
+                    onPreview={setPreviewImage}
+                    label="Aadhar Front"
+                    src={personalModal.aadharFrontUrl || personalModal.aadhaarFrontUrl}
+                  />
+                  <CrewDocPreview
+                    onPreview={setPreviewImage}
+                    label="Aadhar Back"
+                    src={personalModal.aadharBackUrl || personalModal.aadhaarBackUrl}
+                  />
+                </div>
+                <div className="pt-2 border-t border-black/20 space-y-2">
+                  <CrewField label="Pan card Number" value={personalModal.panNumber} />
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <CrewDocPreview onPreview={setPreviewImage} label="PAN Front" src={personalModal.panFrontUrl} />
+                    <CrewDocPreview onPreview={setPreviewImage} label="PAN Back" src={personalModal.panBackUrl} />
+                  </div>
+                </div>
+                <div className="pt-2 border-t border-black/20 space-y-2">
+                  <CrewField label="Driving License Number" value={personalModal.dlNumber} />
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <CrewDocPreview onPreview={setPreviewImage} label="DL Front" src={personalModal.dlFrontUrl} />
+                    <CrewDocPreview onPreview={setPreviewImage} label="DL Back" src={personalModal.dlBackUrl} />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL 5: CREW BANK KYC (READ-ONLY) ==================== */}
+      {bankModal && (
+        <div className="fixed inset-0 z-40 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white border-2 border-black w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-[5px_5px_0px_0px_#000]">
+            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase sticky top-0 z-10">
+              <span>Bank KYC — {bankModal.crewId}</span>
+              <button onClick={() => setBankModal(null)} className="cursor-pointer">
+                <X size={15} />
+              </button>
+            </div>
+            <div className="p-4 space-y-3 font-mono text-xs">
+              {loadingKyc && (
+                <div className="p-2 text-center uppercase border border-black bg-neutral-50">
+                  Fetching Bank KYC...
+                </div>
+              )}
+              <div className="border border-black p-3 space-y-2.5">
+                <CrewField label="UPI ID [For PayOuts]" value={bankModal.upiId} />
+                <CrewField
+                  label="Bank Holder Name"
+                  value={bankModal.bankHolderName || bankModal.accountHolderName}
+                />
+                <CrewField label="Account Number" value={bankModal.accountNumber} />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <CrewField label="IFSC Code" value={bankModal.ifscCode} />
+                  <CrewField label="Bank Name" value={bankModal.bankName} />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL 6: IMAGE LIGHTBOX PREVIEW ==================== */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/85 flex items-center justify-center p-4"
+          onClick={() => setPreviewImage(null)}
+        >
+          <div
+            className="bg-white border-2 border-black w-full max-w-3xl shadow-[6px_6px_0px_0px_#000]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase">
+              <span className="flex items-center gap-2">
+                <Eye size={14} />
+                {previewImage.label}
+              </span>
+              <button type="button" onClick={() => setPreviewImage(null)} className="cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="p-3 bg-neutral-100 flex items-center justify-center max-h-[82vh] overflow-auto">
+              <img
+                src={previewImage.src}
+                alt={previewImage.label}
+                className="max-w-full max-h-[76vh] object-contain border border-black bg-white"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CrewField({ label, value }) {
+  const displayValue = value === undefined || value === null ? '' : String(value);
+  return (
+    <div>
+      <label className="block font-bold mb-0.5 text-[11px]">{label}</label>
+      <input
+        type="text"
+        readOnly
+        value={displayValue}
+        placeholder="—"
+        className="w-full border border-black px-2.5 py-1.5 bg-neutral-50 text-xs focus:outline-none placeholder:text-neutral-400"
+      />
+    </div>
+  );
+}
+
+function CrewDocPreview({ label, src, onPreview }) {
+  if (!src) {
+    return (
+      <div>
+        <span className="block font-bold mb-1 text-[10px] uppercase">{label}</span>
+        <div className="w-full h-24 border border-dashed border-black/40 bg-neutral-50 flex items-center justify-center text-[10px] text-neutral-400 uppercase">
+          No Upload
+        </div>
+      </div>
+    );
+  }
+  const open = () => onPreview?.({ label, src });
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-1">
+        <span className="font-bold text-[10px] uppercase">{label}</span>
+        <button
+          type="button"
+          onClick={open}
+          className="inline-flex items-center gap-1 border border-black px-1.5 py-0.5 text-[10px] font-bold uppercase hover:bg-black hover:text-white cursor-pointer"
+        >
+          <Eye size={12} />
+          <span>Preview</span>
+        </button>
+      </div>
+      <img
+        src={src}
+        alt={label}
+        onClick={open}
+        className="w-full h-24 object-cover border border-black bg-neutral-50 cursor-pointer"
+      />
     </div>
   );
 }

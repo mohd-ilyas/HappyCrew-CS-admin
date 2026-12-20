@@ -25,6 +25,20 @@ function calculateAge(dobValue) {
   return age >= 0 ? String(age) : '';
 }
 
+function formatDateTime(value) {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
 function formatDate(value) {
   if (!value) return '—';
   const d = new Date(value);
@@ -162,7 +176,13 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
     bankStatus,
     vehicleStatus,
     accountStatus: driver.onboardingStatus === 'rejected' ? 'BLOCKED' : 'ACTIVE',
-    reviewedAt: driver.updatedAt ? formatDate(driver.updatedAt) : null,
+    reason: driver.rejectionReason || '',
+    rejectionReason: driver.rejectionReason || '',
+    rejectionReasons:
+      driver.rejectionDetails && typeof driver.rejectionDetails === 'object'
+        ? driver.rejectionDetails
+        : {},
+    reviewedAt: driver.updatedAt ? formatDateTime(driver.updatedAt) : null,
     personalKyc: {
       aadhaarNumber: driver.kyc?.aadhaarNumber || '',
       aadharNumber: driver.kyc?.aadhaarNumber || '',
@@ -269,13 +289,38 @@ export function mapDriverToCrewRow(driver) {
   };
 }
 
-export function mapVehicleToCrewVehicle(vehicle, documents = [], signedUrlMap = {}) {
+function mapShortVehicleType(category) {
+  switch (category) {
+    case 'two_wheeler':
+      return '2W';
+    case 'three_wheeler':
+      return '3W';
+    case 'four_wheeler':
+      return '4W';
+    case 'passenger_goods_auto':
+      return 'AUTO';
+    default:
+      return category || '—';
+  }
+}
+
+export function mapVehicleToCrewVehicle(vehicle, documents = [], signedUrlMap = {}, index = 0) {
   const docsByField = {};
   for (const doc of documents) {
     docsByField[doc.field] = signedUrlMap[doc.storagePath] || buildPublicDocUrl(doc.storagePath);
   }
 
+  const modelLabel =
+    [vehicle.brandName, vehicle.bikeModel || vehicle.carCategory || vehicle.autoType]
+      .filter(Boolean)
+      .join(' ') || '—';
+
   return {
+    serial: String(index + 1).padStart(2, '0'),
+    shortType: mapShortVehicleType(vehicle.category),
+    vehicleTypeSelected: vehicle.category || '—',
+    vehicleType: modelLabel,
+    regNumber: vehicle.rcNumber || '—',
     vehicleId: vehicle.id,
     driverId: vehicle.driverId,
     category: vehicle.category,

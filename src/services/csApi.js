@@ -87,17 +87,17 @@ export async function getKycHistory() {
 
 export async function fetchPersonalKycByCrewId(crewId) {
   const data = await apiRequest(`/api/cs/kyc/${encodeURIComponent(crewId)}`);
-  return { ...data.record.personalKyc, personalStatus: data.record.personalStatus };
+  return { ...data.record, ...(data.record.personalKyc || {}), personalStatus: data.record.personalStatus };
 }
 
 export async function fetchBankKycByCrewId(crewId) {
   const data = await apiRequest(`/api/cs/kyc/${encodeURIComponent(crewId)}`);
-  return { ...data.record.bankKyc, bankStatus: data.record.bankStatus };
+  return { ...data.record, ...(data.record.bankKyc || {}), bankStatus: data.record.bankStatus };
 }
 
 export async function fetchVehicleKycByCrewId(crewId) {
   const data = await apiRequest(`/api/cs/kyc/${encodeURIComponent(crewId)}`);
-  return { ...data.record.vehicleKyc, vehicleStatus: data.record.vehicleStatus };
+  return { ...data.record, ...(data.record.vehicleKyc || {}), vehicleStatus: data.record.vehicleStatus };
 }
 
 export async function updateKycStatusByCrewId(

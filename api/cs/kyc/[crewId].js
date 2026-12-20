@@ -22,7 +22,7 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'PATCH') {
-      const { section, status } = req.body || {};
+      const { section, status, reason = '' } = req.body || {};
       const isApproved = status === 'APPROVED';
       const isRejected = status === 'REJECTED';
 
@@ -105,10 +105,28 @@ export default async function handler(req, res) {
         }
       }
 
+      const existingDetails =
+        refreshed.rejectionDetails && typeof refreshed.rejectionDetails === 'object'
+          ? { ...refreshed.rejectionDetails }
+          : {};
+      const sectionKey = section || 'overall';
+      if (isRejected && reason) {
+        existingDetails[sectionKey] = reason;
+      } else if (isApproved) {
+        delete existingDetails[sectionKey];
+      }
+
+      const combinedReason = Object.entries(existingDetails)
+        .filter(([, val]) => Boolean(val))
+        .map(([k, val]) => `${k.toUpperCase()}: ${val}`)
+        .join(' | ');
+
       const finalDriver = await prisma.driverProfile.update({
         where: { id: driver.id },
         data: {
           onboardingStatus: nextOnboarding,
+          rejectionReason: combinedReason || null,
+          rejectionDetails: existingDetails,
           ...(isRejected ? { isOnline: false } : {}),
         },
         include: DRIVER_FULL_INCLUDE,

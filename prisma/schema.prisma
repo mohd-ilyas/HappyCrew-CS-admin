@@ -72,6 +72,7 @@ model DriverProfile {
   crewId           String?          @unique @map("crew_id")
   fullName         String           @map("full_name")
   mobile           String           @unique
+  mobileVerified   Boolean?         @default(false) @map("mobile_verified")
   email            String?          @unique
   username         String           @unique
   gender           Gender?
@@ -81,6 +82,8 @@ model DriverProfile {
   serviceOption    ServiceOption?   @map("service_option")
   serviceTier      ServiceTier?     @map("service_tier")
   onboardingStatus OnboardingStatus @default(draft) @map("onboarding_status")
+  rejectionReason  String?          @map("rejection_reason")
+  rejectionDetails Json?            @map("rejection_details")
   isOnline         Boolean          @default(false) @map("is_online")
   createdAt        DateTime         @default(now()) @map("created_at")
   updatedAt        DateTime         @updatedAt @map("updated_at")

@@ -15,8 +15,8 @@ export default async function handler(req, res) {
 
     if (req.method === 'GET') {
       const signedUrlMap = await resolveDocUrlsMap(driver.documents || []);
-      const vehicles = (driver.vehicles || []).map((v) =>
-        mapVehicleToCrewVehicle(v, driver.documents || [], signedUrlMap)
+      const vehicles = (driver.vehicles || []).map((v, idx) =>
+        mapVehicleToCrewVehicle(v, driver.documents || [], signedUrlMap, idx)
       );
       return res.status(200).json({ ok: true, vehicles });
     }
