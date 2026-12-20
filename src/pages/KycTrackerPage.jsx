@@ -352,20 +352,11 @@ export default function KycTrackerPage({ records, setRecords }) {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 pt-3 border-t border-black">
-                <button
-                  onClick={() => handleApprove(personalModal, 'personal')}
-                  className="flex-1 bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer"
-                >
-                  Approve
-                </button>
-                <button
-                  onClick={() => openReject(personalModal, 'personal')}
-                  className="flex-1 border border-black bg-white text-black py-2 font-bold uppercase hover:bg-neutral-100 cursor-pointer"
-                >
-                  Reject
-                </button>
-              </div>
+              <ModalActionButtons
+                isApproved={personalModal.personalStatus === 'APPROVED'}
+                onApprove={() => handleApprove(personalModal, 'personal')}
+                onReject={() => openReject(personalModal, 'personal')}
+              />
             </div>
           </div>
         </div>
@@ -411,20 +402,11 @@ export default function KycTrackerPage({ records, setRecords }) {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 pt-3 border-t border-black">
-                <button
-                  onClick={() => handleApprove(bankModal, 'bank')}
-                  className="flex-1 bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer"
-                >
-                  Approve
-                </button>
-                <button
-                  onClick={() => openReject(bankModal, 'bank')}
-                  className="flex-1 border border-black bg-white text-black py-2 font-bold uppercase hover:bg-neutral-100 cursor-pointer"
-                >
-                  Reject
-                </button>
-              </div>
+              <ModalActionButtons
+                isApproved={bankModal.bankStatus === 'APPROVED'}
+                onApprove={() => handleApprove(bankModal, 'bank')}
+                onReject={() => openReject(bankModal, 'bank')}
+              />
             </div>
           </div>
         </div>
@@ -580,20 +562,11 @@ export default function KycTrackerPage({ records, setRecords }) {
                 </div>
               )}
 
-              <div className="flex items-center gap-2 pt-3 border-t border-black">
-                <button
-                  onClick={() => handleApprove(vehicleModal, 'vehicle')}
-                  className="flex-1 bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer"
-                >
-                  Approve
-                </button>
-                <button
-                  onClick={() => openReject(vehicleModal, 'vehicle')}
-                  className="flex-1 border border-black bg-white text-black py-2 font-bold uppercase hover:bg-neutral-100 cursor-pointer"
-                >
-                  Reject
-                </button>
-              </div>
+              <ModalActionButtons
+                isApproved={vehicleModal.vehicleStatus === 'APPROVED'}
+                onApprove={() => handleApprove(vehicleModal, 'vehicle')}
+                onReject={() => openReject(vehicleModal, 'vehicle')}
+              />
             </div>
           </div>
         </div>
@@ -678,6 +651,36 @@ export default function KycTrackerPage({ records, setRecords }) {
           </form>
         </div>
       )}
+    </div>
+  );
+}
+
+function ModalActionButtons({ isApproved, onApprove, onReject }) {
+  return (
+    <div className="pt-3 border-t border-black space-y-2">
+      {isApproved && (
+        <div className="p-2 text-center font-bold uppercase border border-black bg-neutral-100 text-[11px]">
+          Already Approved — Actions Locked
+        </div>
+      )}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          disabled={isApproved}
+          onClick={onApprove}
+          className="flex-1 bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          {isApproved ? 'Approved' : 'Approve'}
+        </button>
+        <button
+          type="button"
+          disabled={isApproved}
+          onClick={onReject}
+          className="flex-1 border border-black bg-white text-black py-2 font-bold uppercase hover:bg-neutral-100 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          Reject
+        </button>
+      </div>
     </div>
   );
 }
