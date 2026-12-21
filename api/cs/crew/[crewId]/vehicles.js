@@ -24,15 +24,31 @@ export default async function handler(req, res) {
         getReviewByDriverId(driver.id),
       ]);
       const vehicleReviews = review.rejectionDetails?.vehicles || {};
-      const vehicles = (driver.vehicles || []).map((v, idx) =>
-        mapVehicleToCrewVehicle(
+      const hasAnyPerVehicleReview = Object.keys(vehicleReviews).length > 0;
+      const allVehicles = driver.vehicles || [];
+      const rcVerified = Boolean(
+        (driver.documents || []).find((d) => d.field === 'vehicle_rc' && d.verified)
+      );
+
+      const vehicles = allVehicles.map((v, idx) => {
+        const rev = vehicleReviews[v.id];
+        let fallbackRev = rev;
+        if (
+          !fallbackRev &&
+          !hasAnyPerVehicleReview &&
+          allVehicles.length === 1 &&
+          (rcVerified || driver.onboardingStatus === 'approved')
+        ) {
+          fallbackRev = { status: 'APPROVED', reason: '' };
+        }
+        return mapVehicleToCrewVehicle(
           v,
           driver.documents || [],
           signedUrlMap,
           idx,
-          vehicleReviews[v.id] || null
-        )
-      );
+          fallbackRev || { status: 'PENDING', reason: '' }
+        );
+      });
       return res.status(200).json({ ok: true, vehicles });
     }
 

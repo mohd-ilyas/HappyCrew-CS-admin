@@ -96,33 +96,23 @@ export default async function handler(req, res) {
         include: DRIVER_FULL_INCLUDE,
       });
 
-      let nextOnboarding = refreshed.onboardingStatus;
-      if (isRejected) {
-        nextOnboarding = 'rejected';
-      } else if (!section && isApproved) {
-        nextOnboarding = 'approved';
-      } else {
-        const kycDone = !refreshed.kyc || refreshed.kyc.verified;
-        const bankDone = !refreshed.bank || refreshed.bank.locked;
-        const rcDoc = (refreshed.documents || []).find((d) => d.field === 'vehicle_rc');
-        const vehicleDone = !rcDoc || rcDoc.verified;
-        if (kycDone && bankDone && vehicleDone && isApproved) {
-          nextOnboarding = 'approved';
-        } else if (refreshed.onboardingStatus === 'draft') {
-          nextOnboarding = 'pending_verification';
-        }
-      }
-
       const prevReview = await getReviewByDriverId(driver.id);
       const existingDetails = { ...(prevReview.rejectionDetails || {}) };
       const sectionKey = section || 'overall';
-      if (section === 'vehicle') {
+      const reviewedAtIso = new Date().toISOString();
+
+      if (section === 'personal') {
+        existingDetails.personalReviewedAt = reviewedAtIso;
+      } else if (section === 'bank') {
+        existingDetails.bankReviewedAt = reviewedAtIso;
+      } else if (section === 'vehicle') {
         const targetVehicleId = vehicleId || refreshed.vehicles?.[0]?.id;
         if (targetVehicleId) {
           const vehicleReviews = { ...(existingDetails.vehicles || {}) };
           vehicleReviews[targetVehicleId] = {
             status: isApproved ? 'APPROVED' : 'REJECTED',
             reason: isRejected ? reason : '',
+            reviewedAt: reviewedAtIso,
           };
           existingDetails.vehicles = vehicleReviews;
         }
@@ -131,6 +121,27 @@ export default async function handler(req, res) {
         existingDetails[sectionKey] = reason;
       } else if (isApproved) {
         delete existingDetails[sectionKey];
+      }
+
+      let nextOnboarding = refreshed.onboardingStatus;
+      if (isRejected) {
+        nextOnboarding = 'rejected';
+      } else if (!section && isApproved) {
+        nextOnboarding = 'approved';
+      } else {
+        const kycDone = !refreshed.kyc || refreshed.kyc.verified;
+        const bankDone = !refreshed.bank || refreshed.bank.locked;
+        const vehicleReviews = existingDetails.vehicles || {};
+        const allVehiclesApproved =
+          (refreshed.vehicles || []).length === 0 ||
+          (refreshed.vehicles || []).every(
+            (v) => vehicleReviews[v.id]?.status === 'APPROVED'
+          );
+        if (kycDone && bankDone && allVehiclesApproved && isApproved) {
+          nextOnboarding = 'approved';
+        } else {
+          nextOnboarding = 'pending_verification';
+        }
       }
 
       const combinedReason = Object.entries(existingDetails)

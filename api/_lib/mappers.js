@@ -184,24 +184,43 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
       ? driver.rejectionDetails
       : {};
   const isRejectedState = driver.onboardingStatus === 'rejected';
+  const RESUBMIT_GRACE_MS = 3000;
+
+  const personalReviewedAtMs = rejDetails.personalReviewedAt
+    ? new Date(rejDetails.personalReviewedAt).getTime()
+    : 0;
+  const personalUpdatedAtMs = driver.kyc?.updatedAt ? new Date(driver.kyc.updatedAt).getTime() : 0;
+  const personalResubmitted =
+    personalReviewedAtMs > 0 && personalUpdatedAtMs > personalReviewedAtMs + RESUBMIT_GRACE_MS;
+
+  const bankReviewedAtMs = rejDetails.bankReviewedAt
+    ? new Date(rejDetails.bankReviewedAt).getTime()
+    : 0;
+  const bankUpdatedAtMs = driver.bank?.updatedAt ? new Date(driver.bank.updatedAt).getTime() : 0;
+  const bankResubmitted =
+    bankReviewedAtMs > 0 && bankUpdatedAtMs > bankReviewedAtMs + RESUBMIT_GRACE_MS;
 
   // Null means not submitted yet; only submitted sections can be PENDING / APPROVED / REJECTED
-  // When driver resubmits (onboardingStatus -> 'pending_verification'), unverified sections become PENDING again
+  // When driver resubmits (updatedAt > reviewedAt or onboardingStatus -> pending_verification), unverified sections become PENDING again
   const personalStatus = !driver.kyc
     ? null
-    : driver.kyc.verified
-      ? 'APPROVED'
-      : isRejectedState && (rejDetails.personal || !rejDetails.bank && !rejDetails.vehicle)
-        ? 'REJECTED'
-        : 'PENDING';
+    : personalResubmitted
+      ? 'PENDING'
+      : driver.kyc.verified
+        ? 'APPROVED'
+        : isRejectedState && (rejDetails.personal || (!rejDetails.bank && !rejDetails.vehicle))
+          ? 'REJECTED'
+          : 'PENDING';
 
   const bankStatus = !driver.bank
     ? null
-    : driver.bank.locked
-      ? 'APPROVED'
-      : isRejectedState && (rejDetails.bank || (!rejDetails.personal && !rejDetails.vehicle))
-        ? 'REJECTED'
-        : 'PENDING';
+    : bankResubmitted
+      ? 'PENDING'
+      : driver.bank.locked
+        ? 'APPROVED'
+        : isRejectedState && (rejDetails.bank || (!rejDetails.personal && !rejDetails.vehicle))
+          ? 'REJECTED'
+          : 'PENDING';
 
   const rcVerified = Boolean(docsByField.vehicle_rc?.verified);
   const vehicleReviews = rejDetails.vehicles || {};
@@ -210,9 +229,14 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
 
   const vehiclesList = allVehicles.map((v, idx) => {
     const rev = vehicleReviews[v.id];
+    const vReviewedAtMs = rev?.reviewedAt ? new Date(rev.reviewedAt).getTime() : 0;
+    const vUpdatedAtMs = v.updatedAt ? new Date(v.updatedAt).getTime() : 0;
+    const vResubmitted = vReviewedAtMs > 0 && vUpdatedAtMs > vReviewedAtMs + RESUBMIT_GRACE_MS;
+
     let vStatus = 'PENDING';
-    if (rev?.status) {
-      // If driver resubmitted (onboardingStatus -> pending_verification), a previously REJECTED vehicle becomes PENDING again
+    if (vResubmitted) {
+      vStatus = 'PENDING';
+    } else if (rev?.status) {
       if (rev.status === 'REJECTED' && driver.onboardingStatus === 'pending_verification') {
         vStatus = 'PENDING';
       } else {
@@ -432,11 +456,15 @@ export function mapDriverToCrewRow(driver) {
     (driver.documents || []).find((d) => d.field === 'vehicle_rc' && d.verified)
   );
   const vehicleReviews = rejDetails.vehicles || {};
+  const hasAnyPerVehicleReview = Object.keys(vehicleReviews).length > 0;
 
   const approvedVehicleCount = allVehicles.filter((v) => {
     const rev = vehicleReviews[v.id];
     if (rev?.status) return rev.status === 'APPROVED';
-    return rcVerified || driver.onboardingStatus === 'approved';
+    if (!hasAnyPerVehicleReview && allVehicles.length === 1) {
+      return rcVerified || driver.onboardingStatus === 'approved';
+    }
+    return false;
   }).length;
 
   const vehicleStatus =
@@ -504,10 +532,6 @@ export function mapVehicleToCrewVehicle(
   );
   const modelLabel = [vehicle.brandName, subCatLabel].filter(Boolean).join(' ') || '—';
 
-  const rcVerified = Boolean(
-    documents.find((d) => d.field === 'vehicle_rc' && d.verified)
-  );
-
   return {
     serial: String(index + 1).padStart(2, '0'),
     shortType: mapShortVehicleType(vehicle.category),
@@ -570,7 +594,7 @@ export function mapVehicleToCrewVehicle(
     rightSideUrl: docsByField.vehicle_right || '',
     frontViewWithRiderUrl: docsByField.vehicle_with_rider || '',
     numberPlateUrl: docsByField.number_plate_photo || '',
-    status: vehicleReview?.status || (rcVerified ? 'APPROVED' : 'PENDING'),
+    status: vehicleReview?.status || 'PENDING',
     reason: vehicleReview?.reason || '',
   };
 }
