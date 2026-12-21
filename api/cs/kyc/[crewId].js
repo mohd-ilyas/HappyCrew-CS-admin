@@ -26,7 +26,7 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'PATCH') {
-      const { section, status, reason = '' } = req.body || {};
+      const { section, status, reason = '', vehicleId } = req.body || {};
       const isApproved = status === 'APPROVED';
       const isRejected = status === 'REJECTED';
 
@@ -116,6 +116,17 @@ export default async function handler(req, res) {
       const prevReview = await getReviewByDriverId(driver.id);
       const existingDetails = { ...(prevReview.rejectionDetails || {}) };
       const sectionKey = section || 'overall';
+      if (section === 'vehicle') {
+        const targetVehicleId = vehicleId || refreshed.vehicles?.[0]?.id;
+        if (targetVehicleId) {
+          const vehicleReviews = { ...(existingDetails.vehicles || {}) };
+          vehicleReviews[targetVehicleId] = {
+            status: isApproved ? 'APPROVED' : 'REJECTED',
+            reason: isRejected ? reason : '',
+          };
+          existingDetails.vehicles = vehicleReviews;
+        }
+      }
       if (isRejected && reason) {
         existingDetails[sectionKey] = reason;
       } else if (isApproved) {

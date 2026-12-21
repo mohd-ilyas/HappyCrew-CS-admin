@@ -37,10 +37,15 @@ export default function KycTrackerPage({
     setBankModal({ ...row, ...(row.bankKyc || {}) });
   };
 
-  const handleOpenVehicle = (row) => {
+  const handleOpenVehicle = (row, vehicleOverride = null) => {
     setModalError('');
     setLoadingModal(false);
-    setVehicleModal({ ...row, ...(row.vehicleKyc || {}) });
+    const target = vehicleOverride || (row.vehiclesList && row.vehiclesList[0]) || row.vehicleKyc || {};
+    setVehicleModal({
+      ...row,
+      ...target,
+      vehicleStatus: target.status || row.vehicleStatus,
+    });
   };
 
   const handleApprove = async (record, section) => {
@@ -63,8 +68,25 @@ export default function KycTrackerPage({
     });
 
     // Optimistic instant UI update & modal close
+    const nextVehicles =
+      section === 'vehicle' && Array.isArray(record.vehicles)
+        ? record.vehicles.map((v) =>
+            v.vehicleId === record.vehicleId ? { ...v, status: 'APPROVED', reason: '' } : v
+          )
+        : record.vehicles;
+
+    const nextVehicleStatus =
+      section === 'vehicle' && Array.isArray(nextVehicles)
+        ? nextVehicles.some((v) => v.status === 'PENDING')
+          ? 'PENDING'
+          : nextVehicles.some((v) => v.status === 'APPROVED')
+            ? 'APPROVED'
+            : 'REJECTED'
+        : undefined;
+
     updateRecord(record.crewId, {
-      [statusField]: 'APPROVED',
+      [statusField]: nextVehicleStatus || 'APPROVED',
+      ...(nextVehicles ? { vehicles: nextVehicles, vehiclesList: nextVehicles } : {}),
       reviewedAt: nowIst,
     });
     onAddHistoryLog?.({
@@ -88,6 +110,7 @@ export default function KycTrackerPage({
       const updated = await updateKycStatusByCrewId(record.crewId, {
         section,
         status: 'APPROVED',
+        vehicleId: section === 'vehicle' ? record.vehicleId : undefined,
       });
       updateRecord(record.crewId, updated);
     } catch (err) {
@@ -126,8 +149,25 @@ export default function KycTrackerPage({
     });
 
     // Optimistic instant UI update & modal close
+    const nextVehicles =
+      section === 'vehicle' && Array.isArray(record.vehicles)
+        ? record.vehicles.map((v) =>
+            v.vehicleId === record.vehicleId ? { ...v, status: 'REJECTED', reason: trimmedReason } : v
+          )
+        : record.vehicles;
+
+    const nextVehicleStatus =
+      section === 'vehicle' && Array.isArray(nextVehicles)
+        ? nextVehicles.some((v) => v.status === 'PENDING')
+          ? 'PENDING'
+          : nextVehicles.some((v) => v.status === 'APPROVED')
+            ? 'APPROVED'
+            : 'REJECTED'
+        : undefined;
+
     updateRecord(record.crewId, {
-      [statusField]: 'REJECTED',
+      [statusField]: nextVehicleStatus || 'REJECTED',
+      ...(nextVehicles ? { vehicles: nextVehicles, vehiclesList: nextVehicles } : {}),
       status: 'REJECTED',
       rejectionReason: `${section.toUpperCase()}: ${trimmedReason}`,
       reviewedAt: nowIst,
@@ -153,6 +193,7 @@ export default function KycTrackerPage({
         section,
         status: 'REJECTED',
         reason: trimmedReason,
+        vehicleId: section === 'vehicle' ? record.vehicleId : undefined,
       });
       updateRecord(record.crewId, updated);
     } catch (err) {
@@ -329,15 +370,33 @@ export default function KycTrackerPage({
                     </button>
                   </td>
                   <td className="p-2.5 border-r border-black text-center">
-                    <button
-                      disabled={!row.vehicleStatus}
-                      onClick={() => handleOpenVehicle(row)}
-                      className="inline-flex items-center gap-1 border border-black px-2 py-1 hover:bg-black hover:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                      title="Verify Vehicle KYC"
-                    >
-                      <Eye size={14} />
-                      {statusBadge(row.vehicleStatus)}
-                    </button>
+                    {Array.isArray(row.vehicles) && row.vehicles.length > 0 ? (
+                      <div className="flex flex-col items-center gap-1.5">
+                        {row.vehicles.map((v, vIdx) => (
+                          <button
+                            key={v.vehicleId || vIdx}
+                            onClick={() => handleOpenVehicle(row, v)}
+                            className="inline-flex items-center gap-1.5 border border-black px-2 py-1 hover:bg-black hover:text-white cursor-pointer w-full justify-center"
+                            title={`Verify Vehicle ${v.serial || vIdx + 1} (${v.regNumber || '—'})`}
+                          >
+                            {row.vehicles.length > 1 && (
+                              <span className="text-[9px] font-bold">{v.serial || String(vIdx + 1).padStart(2, '0')}</span>
+                            )}
+                            <Eye size={14} />
+                            {statusBadge(v.status || row.vehicleStatus)}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <button
+                        disabled
+                        className="inline-flex items-center gap-1 border border-black px-2 py-1 opacity-40 cursor-not-allowed"
+                        title="No vehicles submitted"
+                      >
+                        <Eye size={14} />
+                        {statusBadge(null)}
+                      </button>
+                    )}
                   </td>
                   <td className="p-2.5 text-center">
                     <button

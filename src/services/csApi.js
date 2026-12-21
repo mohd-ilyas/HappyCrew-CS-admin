@@ -102,11 +102,11 @@ export async function fetchVehicleKycByCrewId(crewId) {
 
 export async function updateKycStatusByCrewId(
   crewId,
-  { section, status, reason = '', reviewedBy = 'CS_ADMIN' }
+  { section, status, reason = '', reviewedBy = 'CS_ADMIN', vehicleId }
 ) {
   const data = await apiRequest(`/api/cs/kyc/${encodeURIComponent(crewId)}`, {
     method: 'PATCH',
-    body: JSON.stringify({ section, status, reason, reviewedBy }),
+    body: JSON.stringify({ section, status, reason, reviewedBy, vehicleId }),
   });
   return data.record;
 }

@@ -162,17 +162,44 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
         ? 'REJECTED'
         : 'PENDING';
 
-  const vehicleDocsVerified =
-    Boolean(primaryVehicle) &&
-    Boolean(docsByField.vehicle_rc?.verified || driver.onboardingStatus === 'approved');
+  const rcVerified = Boolean(docsByField.vehicle_rc?.verified);
+  const vehicleReviews = rejDetails.vehicles || {};
+  const hasAnyPerVehicleReview = Object.keys(vehicleReviews).length > 0;
+  const allVehicles = driver.vehicles || [];
 
-  const vehicleStatus = !primaryVehicle
-    ? null
-    : vehicleDocsVerified
-      ? 'APPROVED'
-      : isRejectedState && (rejDetails.vehicle || (!rejDetails.personal && !rejDetails.bank))
-        ? 'REJECTED'
-        : 'PENDING';
+  const vehiclesList = allVehicles.map((v, idx) => {
+    const rev = vehicleReviews[v.id];
+    let vStatus = 'PENDING';
+    if (rev?.status) {
+      // If driver resubmitted (onboardingStatus -> pending_verification), a previously REJECTED vehicle becomes PENDING again
+      if (rev.status === 'REJECTED' && driver.onboardingStatus === 'pending_verification') {
+        vStatus = 'PENDING';
+      } else {
+        vStatus = rev.status;
+      }
+    } else if (
+      !hasAnyPerVehicleReview &&
+      allVehicles.length === 1 &&
+      (rcVerified || driver.onboardingStatus === 'approved')
+    ) {
+      // Legacy fallback only for single-vehicle drivers approved before per-vehicle tracking
+      vStatus = 'APPROVED';
+    }
+
+    return mapVehicleToCrewVehicle(v, driver.documents || [], signedUrlMap, idx, {
+      status: vStatus,
+      reason: vStatus === 'REJECTED' || vStatus === 'BLOCKED' ? rev?.reason || '' : '',
+    });
+  });
+
+  const vehicleStatus =
+    vehiclesList.length === 0
+      ? null
+      : vehiclesList.some((v) => v.status === 'PENDING')
+        ? 'PENDING'
+        : vehiclesList.some((v) => v.status === 'APPROVED')
+          ? 'APPROVED'
+          : 'REJECTED';
 
   const crewKey = driver.crewId || driver.id;
 
@@ -339,7 +366,8 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
       ...doc,
       url: signedUrlMap[doc.storagePath] || buildPublicDocUrl(doc.storagePath),
     })),
-    vehicles: driver.vehicles || [],
+    vehicles: vehiclesList,
+    vehiclesList,
   };
 }
 
@@ -437,13 +465,14 @@ export function mapVehicleToCrewVehicle(
     serial: String(index + 1).padStart(2, '0'),
     shortType: mapShortVehicleType(vehicle.category),
     vehicleTypeSelected: vehicle.category || '—',
+    vehicleCategory: vehicle.category || '',
     vehicleType: modelLabel,
     regNumber: vehicle.rcNumber || '—',
     vehicleId: vehicle.id,
     driverId: vehicle.driverId,
     category: vehicle.category,
-    ownershipType: vehicle.ownershipType,
-    ownerConsent: vehicle.ownerConsent,
+    ownershipType: (vehicle.ownershipType || '').toUpperCase(),
+    ownerConsent: Boolean(vehicle.ownerConsent),
     rcNumber: vehicle.rcNumber || '',
     chassisNumber: vehicle.chassisNumber || '',
     makerClass: vehicle.makerClass || '',
@@ -464,6 +493,7 @@ export function mapVehicleToCrewVehicle(
     registrationState: vehicle.registrationState || '',
     insuranceProvider: vehicle.insuranceProvider || '',
     insurancePolicyNumber: vehicle.insurancePolicyNumber || '',
+    policyNumber: vehicle.insurancePolicyNumber || '',
     insuranceExpiryDate: formatDate(vehicle.insuranceExpiryDate),
     puccNumber: vehicle.puccNumber || '',
     puccExpiryDate: formatDate(vehicle.puccExpiryDate),
@@ -475,6 +505,7 @@ export function mapVehicleToCrewVehicle(
     ownerName: vehicle.ownerName || '',
     ownerAadharNumber: vehicle.ownerAadhaar || '',
     ownerMobile: vehicle.ownerMobile || '',
+    ownerMobileNumber: vehicle.ownerMobile || '',
     ownerRelationship: vehicle.ownerRelationshipOther || vehicle.ownerRelationship || '',
     rentalAgencyName: vehicle.rentalAgencyName || '',
     rentalAgencyManagerName: vehicle.rentalManagerName || '',
@@ -482,9 +513,13 @@ export function mapVehicleToCrewVehicle(
     rentalAgencyAddress: vehicle.rentalAgencyAddress || '',
     agreementExpiryDate: formatDate(vehicle.agreementExpiryDate),
     rcUrl: docsByField.vehicle_rc || '',
+    rcUploadUrl: docsByField.vehicle_rc || '',
     insuranceUrl: docsByField.insurance_document || '',
+    insuranceDocUrl: docsByField.insurance_document || '',
     puccUrl: docsByField.pucc_document || '',
+    puccCertUrl: docsByField.pucc_document || '',
     permitUrl: docsByField.permit_document || '',
+    permitDocUrl: docsByField.permit_document || '',
     rentalAgencyAgreementUrl: docsByField.rental_agreement || '',
     profilePhotoUrl: docsByField.profile_photo || '',
     frontViewUrl: docsByField.vehicle_front || '',
