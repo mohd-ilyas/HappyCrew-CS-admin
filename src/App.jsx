@@ -213,6 +213,7 @@ export default function App() {
       (crewList.find((c) => c.crewId === crewId)?.status === 'ACTIVE' ? 'BLOCKED' : 'ACTIVE');
     const reason = nextStatus === 'BLOCKED' ? payload.reason || '' : '';
 
+    suppressSyncUntilRef.current = Date.now() + 8000;
     setCrewList((prev) =>
       prev.map((c) =>
         c.crewId === crewId
@@ -237,6 +238,8 @@ export default function App() {
       setCrewList((prev) => prev.map((c) => (c.crewId === crewId ? updated : c)));
     } catch {
       getCrew().then(setCrewList).catch(() => {});
+    } finally {
+      suppressSyncUntilRef.current = Date.now() + 1500;
     }
   }
 
@@ -320,6 +323,33 @@ export default function App() {
                     suppressSyncUntilRef.current = Date.now() + 1500;
                   }}
                   onAddHistoryLog={(entry) => setKycHistory((prev) => [entry, ...prev])}
+                  onSectionUpdated={(record, section, status, nextVehicles) => {
+                    if (section === 'bank') {
+                      setCrewList((prev) =>
+                        prev.map((c) =>
+                          c.crewId === record.crewId ? { ...c, bankStatus: status } : c
+                        )
+                      );
+                    } else if (section === 'vehicle') {
+                      const approvedCount = Array.isArray(nextVehicles)
+                        ? nextVehicles.filter((v) => v.status === 'APPROVED').length
+                        : status === 'APPROVED'
+                          ? 1
+                          : 0;
+                      setCrewList((prev) =>
+                        prev.map((c) =>
+                          c.crewId === record.crewId
+                            ? {
+                                ...c,
+                                noOfVehicles: approvedCount,
+                                vehicleStatus: approvedCount > 0 ? 'APPROVED' : status,
+                                vehiclesKyc: approvedCount > 0 ? 'VERIFIED' : status,
+                              }
+                            : c
+                        )
+                      );
+                    }
+                  }}
                   onPersonalApproved={(record) => {
                     setCrewList((prev) => {
                       if (prev.some((c) => c.crewId === record.crewId)) return prev;

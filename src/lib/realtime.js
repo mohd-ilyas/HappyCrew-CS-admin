@@ -22,7 +22,7 @@ const DRIVER_TABLES = [
  * and a 4-second visibility-aware background sync so data always stays live
  * without manual page refreshes.
  */
-export function subscribeToDriverRealtime(onChange, { pollIntervalMs = 4000 } = {}) {
+export function subscribeToDriverRealtime(onChange, { pollIntervalMs = 2500 } = {}) {
   let debounceTimer = null;
   const triggerSync = () => {
     if (debounceTimer) clearTimeout(debounceTimer);

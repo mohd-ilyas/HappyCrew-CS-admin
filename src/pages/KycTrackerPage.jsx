@@ -7,6 +7,7 @@ export default function KycTrackerPage({
   setRecords,
   onAddHistoryLog,
   onPersonalApproved,
+  onSectionUpdated,
   onMutationStart,
   onMutationEnd,
 }) {
@@ -107,6 +108,7 @@ export default function KycTrackerPage({
     }
     if (section === 'bank') setBankModal(null);
     if (section === 'vehicle') setVehicleModal(null);
+    onSectionUpdated?.(record, section, 'APPROVED', nextVehicles);
 
     onMutationStart?.();
     try {
@@ -192,6 +194,7 @@ export default function KycTrackerPage({
     setBankModal(null);
     setVehicleModal(null);
     setReason('');
+    onSectionUpdated?.(record, section, 'REJECTED', nextVehicles);
 
     onMutationStart?.();
     try {
