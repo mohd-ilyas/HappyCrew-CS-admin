@@ -50,23 +50,24 @@ export default async function handler(req, res) {
 
     if (scope === 'history') {
       const logs = await getAuditLogs(300);
-      if (logs.length > 0) {
-        const formattedLogs = logs.map((l) => ({
-          id: l.id,
-          driverId: l.driver_id,
-          crewId: l.crew_id,
-          fullName: l.full_name,
-          section: l.section,
-          action: l.action,
-          reason: l.reason || '',
-          createdAtMs: l.created_at ? new Date(l.created_at).getTime() : 0,
-          reviewedAt: formatDateTime(l.created_at),
-        }));
-        return res.status(200).json({ ok: true, records: formattedLogs });
-      }
+      const formattedLogs = logs.map((l) => ({
+        id: l.id,
+        driverId: l.driver_id,
+        crewId: l.crew_id,
+        fullName: l.full_name,
+        section: l.section,
+        action: l.action,
+        reason: l.reason || '',
+        createdAtMs: l.created_at ? new Date(l.created_at).getTime() : 0,
+        reviewedAt: formatDateTime(l.created_at),
+      }));
 
-      // Fallback for actions performed before cs_kyc_audit_logs existed: expand per-section
-      const expanded = [];
+      // Track which (driverId, section, action) already have audit log entries
+      const seenKeys = new Set(
+        formattedLogs.map((l) => `${l.driverId}:${l.section}:${l.action}`)
+      );
+
+      // Include any earlier approved/rejected sections from before cs_kyc_audit_logs existed
       for (const item of mapped) {
         const sections = [
           { key: 'PERSONAL', status: item.personalStatus, reason: item.rejectionReasons?.personal || '' },
@@ -75,20 +76,27 @@ export default async function handler(req, res) {
         ];
         for (const s of sections) {
           if (s.status && s.status !== 'PENDING') {
-            expanded.push({
-              id: `${item.id}-${s.key}`,
-              driverId: item.driverId,
-              crewId: item.crewId,
-              fullName: item.fullName,
-              section: s.key,
-              action: s.status,
-              reason: s.status === 'REJECTED' ? s.reason : '',
-              reviewedAt: item.reviewedAt || '—',
-            });
+            const dedupeKey = `${item.driverId}:${s.key}:${s.status}`;
+            if (!seenKeys.has(dedupeKey)) {
+              seenKeys.add(dedupeKey);
+              formattedLogs.push({
+                id: `${item.id}-${s.key}`,
+                driverId: item.driverId,
+                crewId: item.crewId,
+                fullName: item.fullName,
+                section: s.key,
+                action: s.status,
+                reason: s.status === 'REJECTED' ? s.reason : '',
+                createdAtMs: item.updatedAtMs || 0,
+                reviewedAt: item.reviewedAt || '—',
+              });
+            }
           }
         }
       }
-      return res.status(200).json({ ok: true, records: expanded });
+
+      formattedLogs.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+      return res.status(200).json({ ok: true, records: formattedLogs });
     }
 
     return res.status(200).json({ ok: true, records: mapped });

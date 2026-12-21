@@ -193,6 +193,7 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
     isBlocked: Boolean(rejDetails.blocked),
     blockReason: rejDetails.blockReason || '',
     accountStatus: rejDetails.blocked ? 'BLOCKED' : 'ACTIVE',
+    updatedAtMs: driver.updatedAt ? new Date(driver.updatedAt).getTime() : 0,
     reason: driver.rejectionReason || '',
     rejectionReason: driver.rejectionReason || '',
     rejectionReasons:
