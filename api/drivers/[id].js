@@ -1,6 +1,7 @@
 import prisma from '../_lib/prisma.js';
 import { setCors, sendError } from '../_lib/cors.js';
 import { DRIVER_FULL_INCLUDE, findDriverByIdOrCrewId } from '../_lib/driverLookup.js';
+import { mapDriverToKycRecord } from '../_lib/mappers.js';
 import { getReviewByDriverId } from '../_lib/reviewStore.js';
 
 export default async function handler(req, res) {
@@ -17,19 +18,23 @@ export default async function handler(req, res) {
       const review = await getReviewByDriverId(existing.id);
       const details = review.rejectionDetails || {};
       const isBlocked = Boolean(details.blocked);
-      const vehicleReviews = details.vehicles || {};
-      const vehiclesWithStatus = (existing.vehicles || []).map((v) => {
-        const rev = vehicleReviews[v.id];
-        return {
-          ...v,
-          status: rev?.status || 'PENDING',
-          reason: rev?.reason || '',
-        };
+      const mapped = mapDriverToKycRecord({
+        ...existing,
+        rejectionReason: review.rejectionReason || '',
+        rejectionDetails: details,
       });
       const vehicleStatuses = {};
-      for (const v of vehiclesWithStatus) {
-        vehicleStatuses[v.id] = { status: v.status, reason: v.reason };
+      for (const v of mapped.vehiclesList || []) {
+        vehicleStatuses[v.vehicleId] = { status: v.status, reason: v.reason };
       }
+      const vehiclesWithStatus = (existing.vehicles || []).map((v) => {
+        const match = (mapped.vehiclesList || []).find((m) => m.vehicleId === v.id);
+        return {
+          ...v,
+          status: match?.status || 'PENDING',
+          reason: match?.reason || '',
+        };
+      });
       return res.status(200).json({
         ok: true,
         isBlocked,
@@ -38,6 +43,15 @@ export default async function handler(req, res) {
         resubmitEnabled: existing.onboardingStatus === 'rejected',
         rejectionReason: review.rejectionReason || null,
         rejectionDetails: details,
+        personalStatus: mapped.personalStatus,
+        bankStatus: mapped.bankStatus,
+        vehicleStatus: mapped.vehicleStatus,
+        kycStatuses: {
+          personal: mapped.personalStatus,
+          bank: mapped.bankStatus,
+          vehicle: mapped.vehicleStatus,
+          vehicles: vehicleStatuses,
+        },
         vehicleStatuses,
         driver: {
           ...existing,
@@ -46,6 +60,9 @@ export default async function handler(req, res) {
           blockReason: details.blockReason || null,
           rejectionReason: review.rejectionReason || null,
           rejectionDetails: details,
+          personalStatus: mapped.personalStatus,
+          bankStatus: mapped.bankStatus,
+          vehicleStatus: mapped.vehicleStatus,
         },
       });
     }
