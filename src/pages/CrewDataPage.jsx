@@ -303,33 +303,115 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
       {/* ==================== MODAL 2: SINGLE VEHICLE REVIEW ==================== */}
       {selectedVehicle && crewVehiclesModal && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-white border-2 border-black w-full max-w-md shadow-[5px_5px_0px_0px_#000]">
-            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase">
-              <span>{selectedVehicle.regNumber}</span>
+          <div className="bg-white border-2 border-black w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-[5px_5px_0px_0px_#000]">
+            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase sticky top-0 z-10">
+              <span>
+                {selectedVehicle.regNumber} — {selectedVehicle.status}
+              </span>
               <button onClick={() => setSelectedVehicle(null)} className="cursor-pointer">
                 <X size={15} />
               </button>
             </div>
 
-            <div className="p-4 space-y-3 font-mono text-xs">
-              <div>
-                <label className="block font-bold mb-0.5 text-[11px]">Vehicle type selected</label>
-                <input
-                  type="text"
-                  readOnly
-                  value={selectedVehicle.vehicleTypeSelected}
-                  className="w-full border border-black px-2.5 py-1.5 bg-neutral-50 text-xs focus:outline-none"
-                />
+            <div className="p-4 space-y-4 font-mono text-xs">
+              {/* RC & Vehicle Specs */}
+              <div className="border border-black p-3 space-y-2.5">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <CrewField label="Vehicle Category" value={selectedVehicle.vehicleTypeSelected} />
+                  <CrewField label="Sub Category" value={selectedVehicle.subCategory || selectedVehicle.vehicleType} />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <CrewField label="RC Number" value={selectedVehicle.rcNumber} />
+                  <CrewField label="Chassis Number" value={selectedVehicle.chassisNumber} />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <CrewField label="Maker Class as per RC" value={selectedVehicle.makerClass} />
+                  <CrewField label="Brand Name" value={selectedVehicle.brandName} />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <CrewField label="Date of Manufacture" value={selectedVehicle.dateOfManufacture} />
+                  <CrewField label="Registration Date" value={selectedVehicle.registrationDate} />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <CrewField label="Fuel Type" value={selectedVehicle.fuelType} />
+                  <CrewField label="Registration State" value={selectedVehicle.registrationState} />
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <CrewField label="Passenger Capacity" value={selectedVehicle.passengerCapacity} />
+                  <CrewField label="Vehicle Color" value={selectedVehicle.vehicleColor} />
+                  <CrewField label="AC Available" value={selectedVehicle.acAvailable} />
+                </div>
+                <CrewDocPreview onPreview={setPreviewImage} label="RC Upload" src={selectedVehicle.rcUrl} />
               </div>
 
-              <div>
-                <label className="block font-bold mb-0.5 text-[11px]">Vehicle type</label>
-                <input
-                  type="text"
-                  readOnly
-                  value={selectedVehicle.vehicleType}
-                  className="w-full border border-black px-2.5 py-1.5 bg-neutral-50 text-xs focus:outline-none"
-                />
+              {/* Ownership */}
+              <div className="border border-black p-3 space-y-2.5">
+                <CrewField label="Ownership Type" value={(selectedVehicle.ownershipType || '').toUpperCase()} />
+                {String(selectedVehicle.ownershipType || '').toLowerCase() === 'friends_family' && (
+                  <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-black/20">
+                    <CrewField label="Owner Name" value={selectedVehicle.ownerName} />
+                    <CrewField label="Owner Aadhar" value={selectedVehicle.ownerAadharNumber} />
+                    <CrewField label="Owner Mobile" value={selectedVehicle.ownerMobile} />
+                    <CrewField label="Owner Relationship" value={selectedVehicle.ownerRelationship} />
+                  </div>
+                )}
+                {String(selectedVehicle.ownershipType || '').toLowerCase() === 'rent' && (
+                  <div className="space-y-2.5 pt-2 border-t border-black/20">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <CrewField label="Rental Agency Name" value={selectedVehicle.rentalAgencyName} />
+                      <CrewField label="Manager Name" value={selectedVehicle.rentalAgencyManagerName} />
+                      <CrewField label="Agency Number" value={selectedVehicle.rentalAgencyNumber} />
+                      <CrewField label="Agreement Expiry" value={selectedVehicle.agreementExpiryDate} />
+                    </div>
+                    <CrewField label="Agency Address" value={selectedVehicle.rentalAgencyAddress} />
+                    <CrewDocPreview
+                      onPreview={setPreviewImage}
+                      label="Rental Agreement"
+                      src={selectedVehicle.rentalAgencyAgreementUrl}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Vehicle Photos */}
+              <div className="border border-black p-3">
+                <div className="text-[10px] font-bold uppercase mb-2">Vehicle Photos</div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  <CrewDocPreview onPreview={setPreviewImage} label="Front View" src={selectedVehicle.frontViewUrl} />
+                  <CrewDocPreview onPreview={setPreviewImage} label="Back View" src={selectedVehicle.backViewUrl} />
+                  <CrewDocPreview onPreview={setPreviewImage} label="Left Side" src={selectedVehicle.leftSideUrl} />
+                  <CrewDocPreview onPreview={setPreviewImage} label="Right Side" src={selectedVehicle.rightSideUrl} />
+                  <CrewDocPreview onPreview={setPreviewImage} label="With Rider" src={selectedVehicle.frontViewWithRiderUrl} />
+                  <CrewDocPreview onPreview={setPreviewImage} label="Number Plate" src={selectedVehicle.numberPlateUrl} />
+                </div>
+              </div>
+
+              {/* Insurance, PUCC & Permit */}
+              <div className="border border-black p-3 space-y-2.5">
+                <div className="grid grid-cols-3 gap-2.5">
+                  <CrewField label="Insurance Provider" value={selectedVehicle.insuranceProvider} />
+                  <CrewField label="Policy Number" value={selectedVehicle.insurancePolicyNumber} />
+                  <CrewField label="Insurance Expiry" value={selectedVehicle.insuranceExpiryDate} />
+                </div>
+                <CrewDocPreview onPreview={setPreviewImage} label="Insurance Document" src={selectedVehicle.insuranceUrl} />
+
+                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-black/20">
+                  <CrewField label="PUCC Number" value={selectedVehicle.puccNumber} />
+                  <CrewField label="PUCC Expiry" value={selectedVehicle.puccExpiryDate} />
+                </div>
+                <CrewDocPreview onPreview={setPreviewImage} label="PUCC Certificate" src={selectedVehicle.puccUrl} />
+
+                {(selectedVehicle.permitNumber || selectedVehicle.permitName || selectedVehicle.permitUrl) && (
+                  <div className="space-y-2.5 pt-2 border-t border-black/20">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <CrewField label="Permit Name" value={selectedVehicle.permitName} />
+                      <CrewField label="Permit Number" value={selectedVehicle.permitNumber} />
+                      <CrewField label="Issued By" value={selectedVehicle.permitIssuedBy} />
+                      <CrewField label="Permit Expiry" value={selectedVehicle.permitExpiryDate} />
+                    </div>
+                    <CrewDocPreview onPreview={setPreviewImage} label="Permit Document" src={selectedVehicle.permitUrl} />
+                  </div>
+                )}
               </div>
 
               {selectedVehicle.reason && (
@@ -340,19 +422,35 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
               )}
 
               <div className="flex items-center gap-2 pt-2 border-t border-black">
-                <button
-                  onClick={() => {
-                    setReasonText('');
-                    setReasonModal({
-                      crewId: crewVehiclesModal.crew.crewId,
-                      vehicle: selectedVehicle,
-                      action: 'BLOCKED',
-                    });
-                  }}
-                  className="w-full border border-black py-2 font-bold uppercase hover:bg-black hover:text-white cursor-pointer"
-                >
-                  Block Vehicle
-                </button>
+                {selectedVehicle.status === 'BLOCKED' ? (
+                  <button
+                    onClick={() =>
+                      applyVehicleDecision(
+                        crewVehiclesModal.crew.crewId,
+                        selectedVehicle.vehicleId,
+                        'APPROVED',
+                        ''
+                      )
+                    }
+                    className="w-full bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer"
+                  >
+                    Unblock Vehicle
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => {
+                      setReasonText('');
+                      setReasonModal({
+                        crewId: crewVehiclesModal.crew.crewId,
+                        vehicle: selectedVehicle,
+                        action: 'BLOCKED',
+                      });
+                    }}
+                    className="w-full border border-black py-2 font-bold uppercase hover:bg-black hover:text-white cursor-pointer"
+                  >
+                    Block Vehicle
+                  </button>
+                )}
               </div>
             </div>
           </div>
