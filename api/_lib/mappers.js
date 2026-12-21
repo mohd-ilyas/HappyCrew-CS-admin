@@ -126,6 +126,10 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
 
   const primaryVehicle = (driver.vehicles || [])[0] || null;
   const overallStatus = mapOnboardingToAdminStatus(driver.onboardingStatus);
+  const rejDetails =
+    driver.rejectionDetails && typeof driver.rejectionDetails === 'object'
+      ? driver.rejectionDetails
+      : {};
   const isRejectedState = driver.onboardingStatus === 'rejected';
 
   // Null means not submitted yet; only submitted sections can be PENDING / APPROVED / REJECTED
