@@ -17,6 +17,19 @@ export default async function handler(req, res) {
       const review = await getReviewByDriverId(existing.id);
       const details = review.rejectionDetails || {};
       const isBlocked = Boolean(details.blocked);
+      const vehicleReviews = details.vehicles || {};
+      const vehiclesWithStatus = (existing.vehicles || []).map((v) => {
+        const rev = vehicleReviews[v.id];
+        return {
+          ...v,
+          status: rev?.status || 'PENDING',
+          reason: rev?.reason || '',
+        };
+      });
+      const vehicleStatuses = {};
+      for (const v of vehiclesWithStatus) {
+        vehicleStatuses[v.id] = { status: v.status, reason: v.reason };
+      }
       return res.status(200).json({
         ok: true,
         isBlocked,
@@ -25,8 +38,10 @@ export default async function handler(req, res) {
         resubmitEnabled: existing.onboardingStatus === 'rejected',
         rejectionReason: review.rejectionReason || null,
         rejectionDetails: details,
+        vehicleStatuses,
         driver: {
           ...existing,
+          vehicles: vehiclesWithStatus,
           isBlocked,
           blockReason: details.blockReason || null,
           rejectionReason: review.rejectionReason || null,
