@@ -118,6 +118,20 @@ export default function App() {
     };
   }, [session]);
 
+  // Refresh relevant tab data immediately on tab switch without requiring manual page reload
+  useEffect(() => {
+    if (!session) return;
+    if (activeTab === 'kyc-tracker' || activeTab === 'kyc-history' || activeTab === 'crew-data') {
+      Promise.allSettled([getKycQueue(), getKycHistory(), getCrew()]).then(
+        ([kycRes, histRes, crewRes]) => {
+          if (kycRes.status === 'fulfilled') setKycRecords(kycRes.value);
+          if (histRes.status === 'fulfilled') setKycHistory(histRes.value);
+          if (crewRes.status === 'fulfilled') setCrewList(crewRes.value);
+        }
+      );
+    }
+  }, [activeTab, session]);
+
   const openTickets = useMemo(
     () => tickets.filter((t) => t.status === 'OPEN'),
     [tickets]
@@ -298,6 +312,29 @@ export default function App() {
                   records={pendingKyc}
                   setRecords={setKycRecords}
                   onAddHistoryLog={(entry) => setKycHistory((prev) => [entry, ...prev])}
+                  onPersonalApproved={(record) => {
+                    setCrewList((prev) => {
+                      if (prev.some((c) => c.crewId === record.crewId)) return prev;
+                      return [
+                        {
+                          id: record.driverId || record.id,
+                          crewId: record.crewId,
+                          joinedOn: record.reviewedAt || '—',
+                          fullName: record.fullName,
+                          number: record.mobile,
+                          noOfVehicles: (record.vehicles || []).length,
+                          vehiclesKyc:
+                            record.vehicleStatus === 'APPROVED' ? 'VERIFIED' : 'PENDING',
+                          bankStatus: record.bankStatus || null,
+                          referredBy: record.referralCode || 'DIRECT',
+                          referredTo: '—',
+                          status: record.accountStatus || 'ACTIVE',
+                        },
+                        ...prev,
+                      ];
+                    });
+                    getCrew().then(setCrewList).catch(() => {});
+                  }}
                 />
               )}
 

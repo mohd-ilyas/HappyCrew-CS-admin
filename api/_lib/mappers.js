@@ -290,6 +290,7 @@ export function mapDriverToCrewRow(driver) {
       ? driver.rejectionDetails
       : {};
   const isBlocked = Boolean(rejDetails.blocked);
+  const bankApproved = Boolean(driver.bank?.locked);
 
   return {
     id: driver.id,
@@ -301,6 +302,7 @@ export function mapDriverToCrewRow(driver) {
     username: driver.username || '',
     noOfVehicles: vehicleCount,
     vehiclesKyc: kycStatus === 'APPROVED' ? 'VERIFIED' : kycStatus,
+    bankStatus: !driver.bank ? null : bankApproved ? 'APPROVED' : 'PENDING',
     referredBy: driver.referralCode || 'DIRECT',
     referredTo: '—',
     isBlocked,

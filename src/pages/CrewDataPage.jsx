@@ -54,6 +54,7 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
   };
 
   const handleOpenBank = async (crew) => {
+    if (crew.bankStatus !== 'APPROVED') return;
     setLoadingKyc(true);
     setBankModal({ crewId: crew.crewId, fullName: crew.fullName });
     try {
@@ -69,7 +70,10 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
     setCrewVehiclesModal({ crew, vehicles: [] });
     try {
       const vehicles = await fetchVehiclesByCrewId(crew.crewId);
-      setCrewVehiclesModal((prev) => (prev ? { crew, vehicles } : null));
+      const approvedOrBlocked = (vehicles || []).filter(
+        (v) => v.status === 'APPROVED' || v.status === 'BLOCKED'
+      );
+      setCrewVehiclesModal((prev) => (prev ? { crew, vehicles: approvedOrBlocked } : null));
     } finally {
       setLoadingVehicles(false);
     }
@@ -177,11 +181,21 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
                   </td>
                   <td className="p-2.5 border-r border-black text-center">
                     <button
+                      disabled={c.bankStatus !== 'APPROVED'}
                       onClick={() => handleOpenBank(c)}
-                      className="inline-flex items-center justify-center border border-black p-1.5 hover:bg-black hover:text-white cursor-pointer"
-                      title="View Bank KYC"
+                      className="inline-flex items-center gap-1 border border-black px-2 py-1 hover:bg-black hover:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={
+                        c.bankStatus === 'APPROVED'
+                          ? 'View Approved Bank KYC'
+                          : 'Bank KYC not approved yet'
+                      }
                     >
                       <Eye size={14} />
+                      {c.bankStatus !== 'APPROVED' && (
+                        <span className="text-[9px] font-bold uppercase">
+                          {c.bankStatus || 'NULL'}
+                        </span>
+                      )}
                     </button>
                   </td>
                   <td className="p-2.5 border-r border-black text-center">

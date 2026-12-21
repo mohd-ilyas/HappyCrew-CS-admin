@@ -2,7 +2,12 @@ import React, { useState } from 'react';
 import { Eye, X } from 'lucide-react';
 import { toggleCrewStatus, updateKycStatusByCrewId } from '../services/csApi';
 
-export default function KycTrackerPage({ records, setRecords, onAddHistoryLog }) {
+export default function KycTrackerPage({
+  records,
+  setRecords,
+  onAddHistoryLog,
+  onPersonalApproved,
+}) {
   const [personalModal, setPersonalModal] = useState(null);
   const [bankModal, setBankModal] = useState(null);
   const [vehicleModal, setVehicleModal] = useState(null);
@@ -72,7 +77,10 @@ export default function KycTrackerPage({ records, setRecords, onAddHistoryLog })
       createdAtMs: Date.now(),
       reviewedAt: nowIst,
     });
-    if (section === 'personal') setPersonalModal(null);
+    if (section === 'personal') {
+      setPersonalModal(null);
+      onPersonalApproved?.(record);
+    }
     if (section === 'bank') setBankModal(null);
     if (section === 'vehicle') setVehicleModal(null);
 
