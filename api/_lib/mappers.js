@@ -12,6 +12,47 @@ function getSupabaseAdmin() {
   return supabaseAdmin;
 }
 
+const EXACT_LABEL_MAP = {
+  two_wheeler: '2 Wheeler',
+  three_wheeler: '3 Wheeler',
+  four_wheeler: '4 Wheeler',
+  passenger_goods_auto: 'Passenger / Goods Auto',
+  vehicleTypeBike: 'Bike',
+  vehicleTypeScooty: 'Scooty',
+  vehicleTypeBicycle: 'Bicycle',
+  autoTypePassenger: 'Passenger Auto',
+  autoTypeGoods: 'Goods Auto',
+  autoTypePassengerGoods: 'Passenger & Goods Auto',
+  fuelPetrol: 'Petrol',
+  fuelDiesel: 'Diesel',
+  fuelCng: 'CNG',
+  fuelElectric: 'Electric',
+  fuelEv: 'EV',
+  fuelHybrid: 'Hybrid',
+  acYes: 'Yes',
+  acNo: 'No',
+  own: 'OWN',
+  friends_family: 'FRIENDS / FAMILY',
+  rent: 'RENT',
+};
+
+function formatExactLabel(value) {
+  if (!value) return '';
+  const raw = String(value).trim();
+  if (!raw) return '';
+  if (EXACT_LABEL_MAP[raw]) return EXACT_LABEL_MAP[raw];
+
+  // Strip common camelCase prefixes (fuel*, vehicleType*, autoType*, carCategory*)
+  const stripped = raw
+    .replace(/^(fuel|vehicleType|autoType|carCategory|commercialServiceType)/, '')
+    .replace(/_/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .trim();
+
+  if (!stripped) return raw;
+  return stripped.charAt(0).toUpperCase() + stripped.slice(1);
+}
+
 function calculateAge(dobValue) {
   if (!dobValue) return '';
   const dob = new Date(dobValue);
@@ -273,15 +314,16 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
     vehicleKyc: primaryVehicle
       ? {
           vehicleId: primaryVehicle.id,
-          vehicleType: primaryVehicle.category || '',
-          vehicleCategory: primaryVehicle.category || '',
-          subCategory:
+          vehicleType: formatExactLabel(primaryVehicle.category),
+          vehicleCategory: formatExactLabel(primaryVehicle.category),
+          subCategory: formatExactLabel(
             primaryVehicle.bikeModel ||
-            primaryVehicle.carCategory ||
-            primaryVehicle.autoType ||
-            primaryVehicle.commercialServiceType ||
-            '',
-          ownershipType: (primaryVehicle.ownershipType || '').toUpperCase(),
+              primaryVehicle.carCategory ||
+              primaryVehicle.autoType ||
+              primaryVehicle.commercialServiceType ||
+              ''
+          ),
+          ownershipType: formatExactLabel(primaryVehicle.ownershipType),
           ownerConsent: Boolean(primaryVehicle.ownerConsent),
           regNumber: primaryVehicle.rcNumber || '',
           rcNumber: primaryVehicle.rcNumber || '',
@@ -289,7 +331,12 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
           makerClass: primaryVehicle.makerClass || '',
           brandName: primaryVehicle.brandName || '',
           model:
-            [primaryVehicle.brandName, primaryVehicle.bikeModel || primaryVehicle.carCategory || primaryVehicle.autoType]
+            [
+              primaryVehicle.brandName,
+              formatExactLabel(
+                primaryVehicle.bikeModel || primaryVehicle.carCategory || primaryVehicle.autoType
+              ),
+            ]
               .filter(Boolean)
               .join(' ') || '',
           dateOfManufacture: primaryVehicle.dateOfManufacture
@@ -298,11 +345,11 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
           registrationDate: primaryVehicle.registrationDate
             ? formatDate(primaryVehicle.registrationDate)
             : '',
-          fuelType: primaryVehicle.fuelType || '',
+          fuelType: formatExactLabel(primaryVehicle.fuelType),
           registrationState: primaryVehicle.registrationState || '',
           passengerCapacity: primaryVehicle.passengerCapacity || '',
           vehicleColor: primaryVehicle.vehicleColor || '',
-          acAvailable: primaryVehicle.acAvailable || '',
+          acAvailable: formatExactLabel(primaryVehicle.acAvailable),
           ownerName: primaryVehicle.ownerName || '',
           ownerAadharNumber: primaryVehicle.ownerAadhaar || '',
           ownerMobileNumber: primaryVehicle.ownerMobile || '',
@@ -452,10 +499,10 @@ export function mapVehicleToCrewVehicle(
     docsByField[doc.field] = signedUrlMap[doc.storagePath] || buildPublicDocUrl(doc.storagePath);
   }
 
-  const modelLabel =
-    [vehicle.brandName, vehicle.bikeModel || vehicle.carCategory || vehicle.autoType]
-      .filter(Boolean)
-      .join(' ') || '—';
+  const subCatLabel = formatExactLabel(
+    vehicle.bikeModel || vehicle.carCategory || vehicle.autoType || vehicle.commercialServiceType || ''
+  );
+  const modelLabel = [vehicle.brandName, subCatLabel].filter(Boolean).join(' ') || '—';
 
   const rcVerified = Boolean(
     documents.find((d) => d.field === 'vehicle_rc' && d.verified)
@@ -464,31 +511,26 @@ export function mapVehicleToCrewVehicle(
   return {
     serial: String(index + 1).padStart(2, '0'),
     shortType: mapShortVehicleType(vehicle.category),
-    vehicleTypeSelected: vehicle.category || '—',
-    vehicleCategory: vehicle.category || '',
+    vehicleTypeSelected: formatExactLabel(vehicle.category) || '—',
+    vehicleCategory: formatExactLabel(vehicle.category),
     vehicleType: modelLabel,
     regNumber: vehicle.rcNumber || '—',
     vehicleId: vehicle.id,
     driverId: vehicle.driverId,
-    category: vehicle.category,
-    ownershipType: (vehicle.ownershipType || '').toUpperCase(),
+    category: formatExactLabel(vehicle.category),
+    ownershipType: formatExactLabel(vehicle.ownershipType),
     ownerConsent: Boolean(vehicle.ownerConsent),
     rcNumber: vehicle.rcNumber || '',
     chassisNumber: vehicle.chassisNumber || '',
     makerClass: vehicle.makerClass || '',
     brandName: vehicle.brandName || '',
-    model: vehicle.bikeModel || vehicle.carCategory || vehicle.autoType || '',
-    subCategory:
-      vehicle.bikeModel ||
-      vehicle.carCategory ||
-      vehicle.autoType ||
-      vehicle.commercialServiceType ||
-      '',
+    model: subCatLabel,
+    subCategory: subCatLabel,
     dateOfManufacture: formatDate(vehicle.dateOfManufacture),
     registrationDate: formatDate(vehicle.registrationDate),
     vehicleColor: vehicle.vehicleColor || '',
-    fuelType: vehicle.fuelType || '',
-    acAvailable: vehicle.acAvailable || '',
+    fuelType: formatExactLabel(vehicle.fuelType),
+    acAvailable: formatExactLabel(vehicle.acAvailable),
     passengerCapacity: vehicle.passengerCapacity || '',
     registrationState: vehicle.registrationState || '',
     insuranceProvider: vehicle.insuranceProvider || '',
