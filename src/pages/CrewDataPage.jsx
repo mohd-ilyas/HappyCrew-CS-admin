@@ -27,6 +27,10 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
   const [reasonModal, setReasonModal] = useState(null); // { crewId, vehicle, action: 'REJECTED' | 'BLOCKED' }
   const [reasonText, setReasonText] = useState('');
 
+  // Account-level block reason modal
+  const [blockAccountModal, setBlockAccountModal] = useState(null);
+  const [blockAccountReason, setBlockAccountReason] = useState('');
+
   const filteredCrew = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return crewList;
@@ -193,7 +197,14 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
                   <td className="p-2.5 border-r border-black">{c.referredTo}</td>
                   <td className="p-2.5 text-center">
                     <button
-                      onClick={() => onToggleCrewStatus(c.crewId)}
+                      onClick={() => {
+                        if (c.status === 'ACTIVE') {
+                          setBlockAccountReason('');
+                          setBlockAccountModal(c);
+                        } else {
+                          onToggleCrewStatus(c.crewId, { status: 'ACTIVE', reason: '' });
+                        }
+                      }}
                       className={`px-2.5 py-1 text-[10px] font-bold uppercase border border-black cursor-pointer ${
                         c.status === 'ACTIVE'
                           ? 'bg-white text-black hover:bg-black hover:text-white'
@@ -529,6 +540,52 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
           </div>
         </div>
       )}
+      {/* ==================== MODAL 7: BLOCK CREW ACCOUNT REASON ==================== */}
+      {blockAccountModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!blockAccountReason.trim()) return;
+              onToggleCrewStatus(blockAccountModal.crewId, {
+                status: 'BLOCKED',
+                reason: blockAccountReason.trim(),
+              });
+              setBlockAccountModal(null);
+              setBlockAccountReason('');
+            }}
+            className="bg-white border-2 border-black w-full max-w-sm shadow-[5px_5px_0px_0px_#000]"
+          >
+            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase">
+              <span>Block Crew — {blockAccountModal.crewId}</span>
+              <button
+                type="button"
+                onClick={() => setBlockAccountModal(null)}
+                className="cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="p-4 space-y-3 font-mono text-xs">
+              <textarea
+                rows={4}
+                required
+                value={blockAccountReason}
+                onChange={(e) => setBlockAccountReason(e.target.value)}
+                placeholder="Enter reason for blocking (shown to driver on login / active session)..."
+                className="w-full border border-black p-2.5 text-xs focus:outline-none focus:bg-neutral-50"
+              />
+              <button
+                type="submit"
+                disabled={!blockAccountReason.trim()}
+                className="w-full bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 disabled:opacity-40 cursor-pointer"
+              >
+                Submit Block
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
@@ -545,6 +602,52 @@ function CrewField({ label, value }) {
         placeholder="—"
         className="w-full border border-black px-2.5 py-1.5 bg-neutral-50 text-xs focus:outline-none placeholder:text-neutral-400"
       />
+      {/* ==================== MODAL 7: BLOCK CREW ACCOUNT REASON ==================== */}
+      {blockAccountModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!blockAccountReason.trim()) return;
+              onToggleCrewStatus(blockAccountModal.crewId, {
+                status: 'BLOCKED',
+                reason: blockAccountReason.trim(),
+              });
+              setBlockAccountModal(null);
+              setBlockAccountReason('');
+            }}
+            className="bg-white border-2 border-black w-full max-w-sm shadow-[5px_5px_0px_0px_#000]"
+          >
+            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase">
+              <span>Block Crew — {blockAccountModal.crewId}</span>
+              <button
+                type="button"
+                onClick={() => setBlockAccountModal(null)}
+                className="cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="p-4 space-y-3 font-mono text-xs">
+              <textarea
+                rows={4}
+                required
+                value={blockAccountReason}
+                onChange={(e) => setBlockAccountReason(e.target.value)}
+                placeholder="Enter reason for blocking (shown to driver on login / active session)..."
+                className="w-full border border-black p-2.5 text-xs focus:outline-none focus:bg-neutral-50"
+              />
+              <button
+                type="submit"
+                disabled={!blockAccountReason.trim()}
+                className="w-full bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 disabled:opacity-40 cursor-pointer"
+              >
+                Submit Block
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
@@ -580,6 +683,52 @@ function CrewDocPreview({ label, src, onPreview }) {
         onClick={open}
         className="w-full h-24 object-cover border border-black bg-neutral-50 cursor-pointer"
       />
+      {/* ==================== MODAL 7: BLOCK CREW ACCOUNT REASON ==================== */}
+      {blockAccountModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!blockAccountReason.trim()) return;
+              onToggleCrewStatus(blockAccountModal.crewId, {
+                status: 'BLOCKED',
+                reason: blockAccountReason.trim(),
+              });
+              setBlockAccountModal(null);
+              setBlockAccountReason('');
+            }}
+            className="bg-white border-2 border-black w-full max-w-sm shadow-[5px_5px_0px_0px_#000]"
+          >
+            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase">
+              <span>Block Crew — {blockAccountModal.crewId}</span>
+              <button
+                type="button"
+                onClick={() => setBlockAccountModal(null)}
+                className="cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="p-4 space-y-3 font-mono text-xs">
+              <textarea
+                rows={4}
+                required
+                value={blockAccountReason}
+                onChange={(e) => setBlockAccountReason(e.target.value)}
+                placeholder="Enter reason for blocking (shown to driver on login / active session)..."
+                className="w-full border border-black p-2.5 text-xs focus:outline-none focus:bg-neutral-50"
+              />
+              <button
+                type="submit"
+                disabled={!blockAccountReason.trim()}
+                className="w-full bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 disabled:opacity-40 cursor-pointer"
+              >
+                Submit Block
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

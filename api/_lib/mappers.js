@@ -190,7 +190,9 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
     personalStatus,
     bankStatus,
     vehicleStatus,
-    accountStatus: driver.onboardingStatus === 'rejected' ? 'BLOCKED' : 'ACTIVE',
+    isBlocked: Boolean(rejDetails.blocked),
+    blockReason: rejDetails.blockReason || '',
+    accountStatus: rejDetails.blocked ? 'BLOCKED' : 'ACTIVE',
     reason: driver.rejectionReason || '',
     rejectionReason: driver.rejectionReason || '',
     rejectionReasons:
@@ -283,6 +285,11 @@ export function mapDriverToCrewRow(driver) {
   const crewKey = driver.crewId || driver.id;
   const vehicleCount = (driver.vehicles || []).length;
   const kycStatus = mapOnboardingToAdminStatus(driver.onboardingStatus);
+  const rejDetails =
+    driver.rejectionDetails && typeof driver.rejectionDetails === 'object'
+      ? driver.rejectionDetails
+      : {};
+  const isBlocked = Boolean(rejDetails.blocked);
 
   return {
     id: driver.id,
@@ -296,7 +303,9 @@ export function mapDriverToCrewRow(driver) {
     vehiclesKyc: kycStatus === 'APPROVED' ? 'VERIFIED' : kycStatus,
     referredBy: driver.referralCode || 'DIRECT',
     referredTo: '—',
-    status: driver.onboardingStatus === 'rejected' ? 'BLOCKED' : 'ACTIVE',
+    isBlocked,
+    blockReason: rejDetails.blockReason || '',
+    status: isBlocked ? 'BLOCKED' : 'ACTIVE',
     onboardingStatus: driver.onboardingStatus,
     isOnline: Boolean(driver.isOnline),
     serviceOption: driver.serviceOption || null,

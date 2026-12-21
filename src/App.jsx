@@ -191,19 +191,35 @@ export default function App() {
     setKycRecords((prev) => prev.map((k) => (k.id === id ? updated : k)));
   }
 
-  async function handleToggleCrewStatus(crewId) {
+  async function handleToggleCrewStatus(crewId, payload = {}) {
+    const nextStatus =
+      payload.status ||
+      (crewList.find((c) => c.crewId === crewId)?.status === 'ACTIVE' ? 'BLOCKED' : 'ACTIVE');
+    const reason = nextStatus === 'BLOCKED' ? payload.reason || '' : '';
+
     setCrewList((prev) =>
       prev.map((c) =>
         c.crewId === crewId
-          ? { ...c, status: c.status === 'ACTIVE' ? 'BLOCKED' : 'ACTIVE' }
+          ? { ...c, status: nextStatus, isBlocked: nextStatus === 'BLOCKED', blockReason: reason }
           : c
       )
     );
+    setKycRecords((prev) =>
+      prev.map((k) =>
+        k.crewId === crewId
+          ? {
+              ...k,
+              accountStatus: nextStatus,
+              isBlocked: nextStatus === 'BLOCKED',
+              blockReason: reason,
+            }
+          : k
+      )
+    );
     try {
-      const updated = await toggleCrewStatus(crewId);
+      const updated = await toggleCrewStatus(crewId, { status: nextStatus, reason });
       setCrewList((prev) => prev.map((c) => (c.crewId === crewId ? updated : c)));
     } catch {
-      // revert on error by reloading crew list
       getCrew().then(setCrewList).catch(() => {});
     }
   }
@@ -292,7 +308,7 @@ export default function App() {
               {activeTab === 'crew-data' && (
                 <CrewDataPage
                   crewList={crewList}
-                  onToggleStatus={handleToggleCrewStatus}
+                  onToggleCrewStatus={handleToggleCrewStatus}
                 />
               )}
 

@@ -2,6 +2,11 @@ import prisma from '../../../_lib/prisma.js';
 import { setCors, sendError } from '../../../_lib/cors.js';
 import { DRIVER_FULL_INCLUDE, findDriverByIdOrCrewId } from '../../../_lib/driverLookup.js';
 import { mapDriverToCrewRow } from '../../../_lib/mappers.js';
+import {
+  appendAuditLog,
+  getReviewByDriverId,
+  saveReview,
+} from '../../../_lib/reviewStore.js';
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
@@ -17,21 +22,53 @@ export default async function handler(req, res) {
     const driver = await findDriverByIdOrCrewId(String(crewId));
     if (!driver) return sendError(res, 404, 'Crew member not found');
 
-    const nextOnboarding =
-      driver.onboardingStatus === 'rejected' ? 'approved' : 'rejected';
+    const prevReview = await getReviewByDriverId(driver.id);
+    const prevDetails = { ...(prevReview.rejectionDetails || {}) };
+    const currentlyBlocked = Boolean(prevDetails.blocked);
 
-    const updated = await prisma.driverProfile.update({
-      where: { id: driver.id },
-      data: {
-        onboardingStatus: nextOnboarding,
-        ...(nextOnboarding === 'rejected' ? { isOnline: false } : {}),
-      },
-      include: DRIVER_FULL_INCLUDE,
-    });
+    const requestedStatus = req.body?.status;
+    const nextBlocked =
+      requestedStatus === 'BLOCKED'
+        ? true
+        : requestedStatus === 'ACTIVE'
+          ? false
+          : !currentlyBlocked;
+
+    const reason = nextBlocked ? String(req.body?.reason || '').trim() : '';
+
+    prevDetails.blocked = nextBlocked;
+    if (nextBlocked) {
+      prevDetails.blockReason = reason;
+    } else {
+      delete prevDetails.blockReason;
+    }
+
+    const [updated] = await Promise.all([
+      prisma.driverProfile.update({
+        where: { id: driver.id },
+        data: nextBlocked ? { isOnline: false } : {},
+        include: DRIVER_FULL_INCLUDE,
+      }),
+      saveReview(driver.id, prevReview.rejectionReason, prevDetails),
+      appendAuditLog({
+        driverId: driver.id,
+        crewId: driver.crewId || driver.id,
+        fullName: driver.fullName,
+        section: 'ACCOUNT',
+        action: nextBlocked ? 'BLOCKED' : 'UNBLOCKED',
+        reason,
+      }),
+    ]);
 
     return res.status(200).json({
       ok: true,
-      crew: mapDriverToCrewRow(updated),
+      isBlocked: nextBlocked,
+      blockReason: reason,
+      crew: mapDriverToCrewRow({
+        ...updated,
+        rejectionReason: prevReview.rejectionReason,
+        rejectionDetails: prevDetails,
+      }),
     });
   } catch (err) {
     return sendError(res, 500, 'Failed to toggle crew status', err.message);

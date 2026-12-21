@@ -15,16 +15,22 @@ export default async function handler(req, res) {
 
     if (req.method === 'GET') {
       const review = await getReviewByDriverId(existing.id);
+      const details = review.rejectionDetails || {};
+      const isBlocked = Boolean(details.blocked);
       return res.status(200).json({
         ok: true,
+        isBlocked,
+        blockReason: details.blockReason || null,
         canResubmit: existing.onboardingStatus === 'rejected',
         resubmitEnabled: existing.onboardingStatus === 'rejected',
         rejectionReason: review.rejectionReason || null,
-        rejectionDetails: review.rejectionDetails || {},
+        rejectionDetails: details,
         driver: {
           ...existing,
+          isBlocked,
+          blockReason: details.blockReason || null,
           rejectionReason: review.rejectionReason || null,
-          rejectionDetails: review.rejectionDetails || {},
+          rejectionDetails: details,
         },
       });
     }

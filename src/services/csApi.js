@@ -130,9 +130,10 @@ export async function getCrew() {
   return data.crew || [];
 }
 
-export async function toggleCrewStatus(crewId) {
+export async function toggleCrewStatus(crewId, payload = {}) {
   const data = await apiRequest(`/api/cs/crew/${encodeURIComponent(crewId)}/status`, {
     method: 'PATCH',
+    body: JSON.stringify(payload),
   });
   return data.crew;
 }

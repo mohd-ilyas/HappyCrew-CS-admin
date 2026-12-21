@@ -1,17 +1,14 @@
 import React, { useState } from 'react';
 import { Eye, X } from 'lucide-react';
-import {
-  fetchPersonalKycByCrewId,
-  fetchBankKycByCrewId,
-  fetchVehicleKycByCrewId,
-  updateKycStatusByCrewId,
-} from '../services/csApi';
+import { toggleCrewStatus, updateKycStatusByCrewId } from '../services/csApi';
 
 export default function KycTrackerPage({ records, setRecords, onAddHistoryLog }) {
   const [personalModal, setPersonalModal] = useState(null);
   const [bankModal, setBankModal] = useState(null);
   const [vehicleModal, setVehicleModal] = useState(null);
   const [rejectModal, setRejectModal] = useState(null); // { record, section: 'personal' | 'bank' | 'vehicle' }
+  const [blockModal, setBlockModal] = useState(null); // record being blocked
+  const [blockReason, setBlockReason] = useState('');
   const [previewImage, setPreviewImage] = useState(null); // { label, src }
   const [reason, setReason] = useState('');
   const [loadingModal, setLoadingModal] = useState(false);
@@ -156,9 +153,77 @@ export default function KycTrackerPage({ records, setRecords, onAddHistoryLog })
     }
   };
 
-  const handleToggleBlock = (row) => {
-    const nextStatus = row.accountStatus === 'ACTIVE' ? 'BLOCKED' : 'ACTIVE';
-    updateRecord(row.crewId, { accountStatus: nextStatus });
+  const handleToggleBlock = async (row) => {
+    if (row.accountStatus === 'ACTIVE') {
+      setBlockReason('');
+      setBlockModal(row);
+      return;
+    }
+
+    // Unblock immediately
+    updateRecord(row.crewId, { accountStatus: 'ACTIVE', isBlocked: false, blockReason: '' });
+    onAddHistoryLog?.({
+      id: `${Date.now()}-account-unblock`,
+      crewId: row.crewId,
+      fullName: row.fullName,
+      section: 'ACCOUNT',
+      action: 'UNBLOCKED',
+      reason: '',
+      createdAtMs: Date.now(),
+      reviewedAt: new Date().toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      }),
+    });
+    try {
+      await toggleCrewStatus(row.crewId, { status: 'ACTIVE', reason: '' });
+    } catch {
+      updateRecord(row.crewId, { accountStatus: 'BLOCKED', isBlocked: true });
+    }
+  };
+
+  const handleSubmitBlock = async (e) => {
+    e.preventDefault();
+    if (!blockReason.trim() || !blockModal) return;
+    const row = blockModal;
+    const trimmed = blockReason.trim();
+
+    updateRecord(row.crewId, {
+      accountStatus: 'BLOCKED',
+      isBlocked: true,
+      blockReason: trimmed,
+    });
+    onAddHistoryLog?.({
+      id: `${Date.now()}-account-block`,
+      crewId: row.crewId,
+      fullName: row.fullName,
+      section: 'ACCOUNT',
+      action: 'BLOCKED',
+      reason: trimmed,
+      createdAtMs: Date.now(),
+      reviewedAt: new Date().toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      }),
+    });
+    setBlockModal(null);
+    setBlockReason('');
+
+    try {
+      await toggleCrewStatus(row.crewId, { status: 'BLOCKED', reason: trimmed });
+    } catch {
+      updateRecord(row.crewId, { accountStatus: 'ACTIVE', isBlocked: false, blockReason: '' });
+    }
   };
 
   const pendingRecords = records.filter((r) => {
@@ -678,6 +743,41 @@ export default function KycTrackerPage({ records, setRecords, onAddHistoryLog })
               />
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ==================== ENTER BLOCK REASON MODAL ==================== */}
+      {blockModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSubmitBlock}
+            className="bg-white border-2 border-black w-full max-w-sm shadow-[5px_5px_0px_0px_#000]"
+          >
+            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase">
+              <span>Block Account — {blockModal.crewId}</span>
+              <button type="button" onClick={() => setBlockModal(null)} className="cursor-pointer">
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3 font-mono text-xs">
+              <textarea
+                rows={4}
+                required
+                value={blockReason}
+                onChange={(e) => setBlockReason(e.target.value)}
+                placeholder="Enter reason for blocking (shown to driver on login / active session)..."
+                className="w-full border border-black p-2.5 text-xs focus:outline-none focus:bg-neutral-50"
+              />
+              <button
+                type="submit"
+                disabled={!blockReason.trim()}
+                className="w-full bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 disabled:opacity-40 cursor-pointer"
+              >
+                Submit Block
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
