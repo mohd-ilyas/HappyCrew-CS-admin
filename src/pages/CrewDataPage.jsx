@@ -306,31 +306,6 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
 
               <div className="flex items-center gap-2 pt-2 border-t border-black">
                 <button
-                  onClick={() =>
-                    applyVehicleDecision(
-                      crewVehiclesModal.crew.crewId,
-                      selectedVehicle.vehicleId,
-                      'APPROVED'
-                    )
-                  }
-                  className="flex-1 bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer"
-                >
-                  Approve
-                </button>
-                <button
-                  onClick={() => {
-                    setReasonText('');
-                    setReasonModal({
-                      crewId: crewVehiclesModal.crew.crewId,
-                      vehicle: selectedVehicle,
-                      action: 'REJECTED',
-                    });
-                  }}
-                  className="flex-1 border border-black py-2 font-bold uppercase hover:bg-neutral-100 cursor-pointer"
-                >
-                  Reject
-                </button>
-                <button
                   onClick={() => {
                     setReasonText('');
                     setReasonModal({
@@ -339,7 +314,7 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
                       action: 'BLOCKED',
                     });
                   }}
-                  className="flex-1 border border-black py-2 font-bold uppercase hover:bg-black hover:text-white cursor-pointer"
+                  className="w-full border border-black py-2 font-bold uppercase hover:bg-black hover:text-white cursor-pointer"
                 >
                   Block Vehicle
                 </button>
