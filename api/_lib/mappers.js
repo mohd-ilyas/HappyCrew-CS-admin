@@ -296,7 +296,7 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
 
 export function mapDriverToCrewRow(driver) {
   const crewKey = driver.crewId || driver.id;
-  const vehicleCount = (driver.vehicles || []).length;
+  const allVehicles = driver.vehicles || [];
   const kycStatus = mapOnboardingToAdminStatus(driver.onboardingStatus);
   const rejDetails =
     driver.rejectionDetails && typeof driver.rejectionDetails === 'object'
@@ -304,6 +304,25 @@ export function mapDriverToCrewRow(driver) {
       : {};
   const isBlocked = Boolean(rejDetails.blocked);
   const bankApproved = Boolean(driver.bank?.locked);
+  const rcVerified = Boolean(
+    (driver.documents || []).find((d) => d.field === 'vehicle_rc' && d.verified)
+  );
+  const vehicleReviews = rejDetails.vehicles || {};
+
+  const approvedVehicleCount = allVehicles.filter((v) => {
+    const rev = vehicleReviews[v.id];
+    if (rev?.status) return rev.status === 'APPROVED';
+    return rcVerified || driver.onboardingStatus === 'approved';
+  }).length;
+
+  const vehicleStatus =
+    allVehicles.length === 0
+      ? null
+      : approvedVehicleCount > 0
+        ? 'APPROVED'
+        : driver.onboardingStatus === 'rejected' && rejDetails.vehicle
+          ? 'REJECTED'
+          : 'PENDING';
 
   return {
     id: driver.id,
@@ -313,8 +332,9 @@ export function mapDriverToCrewRow(driver) {
     number: driver.mobile || '',
     email: driver.email || '',
     username: driver.username || '',
-    noOfVehicles: vehicleCount,
-    vehiclesKyc: kycStatus === 'APPROVED' ? 'VERIFIED' : kycStatus,
+    noOfVehicles: approvedVehicleCount,
+    vehiclesKyc: approvedVehicleCount > 0 ? 'VERIFIED' : vehicleStatus || 'PENDING',
+    vehicleStatus,
     bankStatus: !driver.bank ? null : bankApproved ? 'APPROVED' : 'PENDING',
     referredBy: driver.referralCode || 'DIRECT',
     referredTo: '—',

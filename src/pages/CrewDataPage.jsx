@@ -200,11 +200,21 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
                   </td>
                   <td className="p-2.5 border-r border-black text-center">
                     <button
+                      disabled={c.noOfVehicles === 0}
                       onClick={() => handleOpenVehicles(c)}
-                      className="inline-flex items-center justify-center border border-black p-1.5 hover:bg-black hover:text-white cursor-pointer"
-                      title="View Vehicles"
+                      className="inline-flex items-center gap-1 border border-black px-2 py-1 hover:bg-black hover:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={
+                        c.noOfVehicles > 0
+                          ? 'View Approved Vehicles'
+                          : 'Vehicle KYC pending approval'
+                      }
                     >
                       <Eye size={14} />
+                      {c.noOfVehicles === 0 && (
+                        <span className="text-[9px] font-bold uppercase">
+                          {c.vehicleStatus || 'PENDING'}
+                        </span>
+                      )}
                     </button>
                   </td>
                   <td className="p-2.5 border-r border-black">{c.referredBy}</td>
