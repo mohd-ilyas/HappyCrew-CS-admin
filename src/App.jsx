@@ -128,12 +128,15 @@ export default function App() {
   );
   const pendingKyc = useMemo(
     () =>
-      kycRecords.filter(
-        (k) =>
+      kycRecords.filter((k) => {
+        const hasVehicles = Array.isArray(k.vehicles) && k.vehicles.length > 0;
+        const effectiveVehicleStatus = hasVehicles ? k.vehicleStatus : null;
+        return (
           k.personalStatus === 'PENDING' ||
           k.bankStatus === 'PENDING' ||
-          k.vehicleStatus === 'PENDING'
-      ),
+          effectiveVehicleStatus === 'PENDING'
+        );
+      }),
     [kycRecords]
   );
 

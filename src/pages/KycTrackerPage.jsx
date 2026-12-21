@@ -161,12 +161,15 @@ export default function KycTrackerPage({ records, setRecords, onAddHistoryLog })
     updateRecord(row.crewId, { accountStatus: nextStatus });
   };
 
-  const pendingRecords = records.filter(
-    (r) =>
+  const pendingRecords = records.filter((r) => {
+    const hasVehicles = Array.isArray(r.vehicles) && r.vehicles.length > 0;
+    const effectiveVehicleStatus = hasVehicles ? r.vehicleStatus : null;
+    return (
       r.personalStatus === 'PENDING' ||
       r.bankStatus === 'PENDING' ||
-      r.vehicleStatus === 'PENDING'
-  );
+      effectiveVehicleStatus === 'PENDING'
+    );
+  });
 
   const statusBadge = (status) => {
     if (!status) {

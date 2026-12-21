@@ -126,17 +126,15 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
 
   const primaryVehicle = (driver.vehicles || [])[0] || null;
   const overallStatus = mapOnboardingToAdminStatus(driver.onboardingStatus);
-  const rejDetails =
-    driver.rejectionDetails && typeof driver.rejectionDetails === 'object'
-      ? driver.rejectionDetails
-      : {};
+  const isRejectedState = driver.onboardingStatus === 'rejected';
 
   // Null means not submitted yet; only submitted sections can be PENDING / APPROVED / REJECTED
+  // When driver resubmits (onboardingStatus -> 'pending_verification'), unverified sections become PENDING again
   const personalStatus = !driver.kyc
     ? null
     : driver.kyc.verified
       ? 'APPROVED'
-      : rejDetails.personal || driver.onboardingStatus === 'rejected'
+      : isRejectedState && (rejDetails.personal || !rejDetails.bank && !rejDetails.vehicle)
         ? 'REJECTED'
         : 'PENDING';
 
@@ -144,7 +142,7 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
     ? null
     : driver.bank.locked
       ? 'APPROVED'
-      : rejDetails.bank || driver.onboardingStatus === 'rejected'
+      : isRejectedState && (rejDetails.bank || (!rejDetails.personal && !rejDetails.vehicle))
         ? 'REJECTED'
         : 'PENDING';
 
@@ -156,7 +154,7 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
     ? null
     : vehicleDocsVerified
       ? 'APPROVED'
-      : rejDetails.vehicle || driver.onboardingStatus === 'rejected'
+      : isRejectedState && (rejDetails.vehicle || (!rejDetails.personal && !rejDetails.bank))
         ? 'REJECTED'
         : 'PENDING';
 
