@@ -322,7 +322,11 @@ export default function App() {
                           joinedOn: record.reviewedAt || '—',
                           fullName: record.fullName,
                           number: record.mobile,
-                          noOfVehicles: (record.vehicles || []).length,
+                          noOfVehicles:
+                            record.vehicleStatus === 'APPROVED'
+                              ? (record.vehicles || []).length
+                              : 0,
+                          vehicleStatus: record.vehicleStatus || null,
                           vehiclesKyc:
                             record.vehicleStatus === 'APPROVED' ? 'VERIFIED' : 'PENDING',
                           bankStatus: record.bankStatus || null,
