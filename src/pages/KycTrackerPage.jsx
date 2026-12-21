@@ -72,6 +72,7 @@ export default function KycTrackerPage({ records, setRecords, onAddHistoryLog })
       section: section.toUpperCase(),
       action: 'APPROVED',
       reason: '',
+      createdAtMs: Date.now(),
       reviewedAt: nowIst,
     });
     if (section === 'personal') setPersonalModal(null);
@@ -133,6 +134,7 @@ export default function KycTrackerPage({ records, setRecords, onAddHistoryLog })
       section: section.toUpperCase(),
       action: 'REJECTED',
       reason: trimmedReason,
+      createdAtMs: Date.now(),
       reviewedAt: nowIst,
     });
     setRejectModal(null);
@@ -159,24 +161,29 @@ export default function KycTrackerPage({ records, setRecords, onAddHistoryLog })
     updateRecord(row.crewId, { accountStatus: nextStatus });
   };
 
-  const pendingRecords = records.filter((r) => {
-    const allApproved =
-      r.personalStatus === 'APPROVED' &&
-      r.bankStatus === 'APPROVED' &&
-      r.vehicleStatus === 'APPROVED';
-    const allRejected =
-      r.personalStatus === 'REJECTED' &&
-      r.bankStatus === 'REJECTED' &&
-      r.vehicleStatus === 'REJECTED';
-    return !allApproved && !allRejected;
-  });
+  const pendingRecords = records.filter(
+    (r) =>
+      r.personalStatus === 'PENDING' ||
+      r.bankStatus === 'PENDING' ||
+      r.vehicleStatus === 'PENDING'
+  );
 
   const statusBadge = (status) => {
-    if (!status || status === 'PENDING') return null;
+    if (!status) {
+      return (
+        <span className="text-[9px] font-bold px-1 border border-black/40 bg-neutral-100 text-neutral-500 uppercase">
+          NULL
+        </span>
+      );
+    }
     return (
       <span
-        className={`text-[9px] font-bold px-1 border border-black ${
-          status === 'APPROVED' ? 'bg-black text-white' : 'bg-white text-black'
+        className={`text-[9px] font-bold px-1 border border-black uppercase ${
+          status === 'APPROVED'
+            ? 'bg-black text-white'
+            : status === 'PENDING'
+              ? 'bg-white text-black'
+              : 'bg-neutral-200 text-black'
         }`}
       >
         {status}
@@ -225,8 +232,9 @@ export default function KycTrackerPage({ records, setRecords, onAddHistoryLog })
                   <td className="p-2.5 border-r border-black">{row.mobile}</td>
                   <td className="p-2.5 border-r border-black text-center">
                     <button
+                      disabled={!row.personalStatus}
                       onClick={() => handleOpenPersonal(row)}
-                      className="inline-flex items-center gap-1 border border-black px-2 py-1 hover:bg-black hover:text-white cursor-pointer"
+                      className="inline-flex items-center gap-1 border border-black px-2 py-1 hover:bg-black hover:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       title="Verify Personal KYC"
                     >
                       <Eye size={14} />
@@ -235,8 +243,9 @@ export default function KycTrackerPage({ records, setRecords, onAddHistoryLog })
                   </td>
                   <td className="p-2.5 border-r border-black text-center">
                     <button
+                      disabled={!row.bankStatus}
                       onClick={() => handleOpenBank(row)}
-                      className="inline-flex items-center gap-1 border border-black px-2 py-1 hover:bg-black hover:text-white cursor-pointer"
+                      className="inline-flex items-center gap-1 border border-black px-2 py-1 hover:bg-black hover:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       title="Verify Bank KYC"
                     >
                       <Eye size={14} />
@@ -245,8 +254,9 @@ export default function KycTrackerPage({ records, setRecords, onAddHistoryLog })
                   </td>
                   <td className="p-2.5 border-r border-black text-center">
                     <button
+                      disabled={!row.vehicleStatus}
                       onClick={() => handleOpenVehicle(row)}
-                      className="inline-flex items-center gap-1 border border-black px-2 py-1 hover:bg-black hover:text-white cursor-pointer"
+                      className="inline-flex items-center gap-1 border border-black px-2 py-1 hover:bg-black hover:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       title="Verify Vehicle KYC"
                     >
                       <Eye size={14} />

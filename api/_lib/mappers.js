@@ -126,28 +126,39 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
 
   const primaryVehicle = (driver.vehicles || [])[0] || null;
   const overallStatus = mapOnboardingToAdminStatus(driver.onboardingStatus);
+  const rejDetails =
+    driver.rejectionDetails && typeof driver.rejectionDetails === 'object'
+      ? driver.rejectionDetails
+      : {};
 
-  const personalStatus = driver.kyc?.verified
-    ? 'APPROVED'
-    : driver.onboardingStatus === 'rejected'
-      ? 'REJECTED'
-      : 'PENDING';
+  // Null means not submitted yet; only submitted sections can be PENDING / APPROVED / REJECTED
+  const personalStatus = !driver.kyc
+    ? null
+    : driver.kyc.verified
+      ? 'APPROVED'
+      : rejDetails.personal || driver.onboardingStatus === 'rejected'
+        ? 'REJECTED'
+        : 'PENDING';
 
-  const bankStatus = driver.bank?.locked
-    ? 'APPROVED'
-    : driver.onboardingStatus === 'rejected'
-      ? 'REJECTED'
-      : 'PENDING';
+  const bankStatus = !driver.bank
+    ? null
+    : driver.bank.locked
+      ? 'APPROVED'
+      : rejDetails.bank || driver.onboardingStatus === 'rejected'
+        ? 'REJECTED'
+        : 'PENDING';
 
   const vehicleDocsVerified =
     Boolean(primaryVehicle) &&
     Boolean(docsByField.vehicle_rc?.verified || driver.onboardingStatus === 'approved');
 
-  const vehicleStatus = vehicleDocsVerified
-    ? 'APPROVED'
-    : driver.onboardingStatus === 'rejected'
-      ? 'REJECTED'
-      : 'PENDING';
+  const vehicleStatus = !primaryVehicle
+    ? null
+    : vehicleDocsVerified
+      ? 'APPROVED'
+      : rejDetails.vehicle || driver.onboardingStatus === 'rejected'
+        ? 'REJECTED'
+        : 'PENDING';
 
   const crewKey = driver.crewId || driver.id;
 
@@ -306,7 +317,13 @@ function mapShortVehicleType(category) {
   }
 }
 
-export function mapVehicleToCrewVehicle(vehicle, documents = [], signedUrlMap = {}, index = 0) {
+export function mapVehicleToCrewVehicle(
+  vehicle,
+  documents = [],
+  signedUrlMap = {},
+  index = 0,
+  vehicleReview = null
+) {
   const docsByField = {};
   for (const doc of documents) {
     docsByField[doc.field] = signedUrlMap[doc.storagePath] || buildPublicDocUrl(doc.storagePath);
@@ -316,6 +333,10 @@ export function mapVehicleToCrewVehicle(vehicle, documents = [], signedUrlMap = 
     [vehicle.brandName, vehicle.bikeModel || vehicle.carCategory || vehicle.autoType]
       .filter(Boolean)
       .join(' ') || '—';
+
+  const rcVerified = Boolean(
+    documents.find((d) => d.field === 'vehicle_rc' && d.verified)
+  );
 
   return {
     serial: String(index + 1).padStart(2, '0'),
@@ -352,7 +373,7 @@ export function mapVehicleToCrewVehicle(vehicle, documents = [], signedUrlMap = 
     insuranceUrl: docsByField.insurance_document || '',
     puccUrl: docsByField.pucc_document || '',
     permitUrl: docsByField.permit_document || '',
-    status: 'PENDING',
-    reason: '',
+    status: vehicleReview?.status || (rcVerified ? 'APPROVED' : 'PENDING'),
+    reason: vehicleReview?.reason || '',
   };
 }

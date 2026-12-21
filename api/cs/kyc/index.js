@@ -59,6 +59,7 @@ export default async function handler(req, res) {
           section: l.section,
           action: l.action,
           reason: l.reason || '',
+          createdAtMs: l.created_at ? new Date(l.created_at).getTime() : 0,
           reviewedAt: formatDateTime(l.created_at),
         }));
         return res.status(200).json({ ok: true, records: formattedLogs });

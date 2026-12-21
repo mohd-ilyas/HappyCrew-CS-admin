@@ -128,17 +128,12 @@ export default function App() {
   );
   const pendingKyc = useMemo(
     () =>
-      kycRecords.filter((k) => {
-        const allApproved =
-          k.personalStatus === 'APPROVED' &&
-          k.bankStatus === 'APPROVED' &&
-          k.vehicleStatus === 'APPROVED';
-        const allRejected =
-          k.personalStatus === 'REJECTED' &&
-          k.bankStatus === 'REJECTED' &&
-          k.vehicleStatus === 'REJECTED';
-        return !allApproved && !allRejected;
-      }),
+      kycRecords.filter(
+        (k) =>
+          k.personalStatus === 'PENDING' ||
+          k.bankStatus === 'PENDING' ||
+          k.vehicleStatus === 'PENDING'
+      ),
     [kycRecords]
   );
 

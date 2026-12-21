@@ -1,11 +1,58 @@
+import React, { useMemo, useState } from 'react';
+import { ArrowUpDown, Search } from 'lucide-react';
+
 export default function KycHistoryPage({ records }) {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortOrder, setSortOrder] = useState('desc'); // 'desc' = newest first, 'asc' = oldest first
+
+  const filteredAndSorted = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = q
+      ? records.filter(
+          (r) =>
+            (r.crewId || '').toLowerCase().includes(q) ||
+            (r.fullName || '').toLowerCase().includes(q)
+        )
+      : [...records];
+
+    return list.sort((a, b) => {
+      const ta = a.createdAtMs || 0;
+      const tb = b.createdAtMs || 0;
+      return sortOrder === 'desc' ? tb - ta : ta - tb;
+    });
+  }, [records, searchQuery, sortOrder]);
+
   return (
     <div>
-      <div className="flex items-center justify-between border-b border-black pb-2 mb-3">
-        <h2 className="text-lg font-black uppercase">04 KYC History</h2>
-        <span className="border border-black px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
-          TOTAL: {String(records.length).padStart(2, '0')}
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black pb-2 mb-3">
+        <div className="flex items-center gap-3">
+          <h2 className="text-lg font-black uppercase">04 KYC History</h2>
+          <span className="border border-black px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
+            TOTAL: {String(filteredAndSorted.length).padStart(2, '0')}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-56">
+            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500" />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="SEARCH CREW ID..."
+              className="w-full border border-black pl-8 pr-2 py-1 font-mono text-[11px] uppercase focus:outline-none"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+            className="inline-flex items-center gap-1.5 border border-black px-2.5 py-1 font-mono text-[11px] font-bold uppercase hover:bg-black hover:text-white cursor-pointer"
+            title="Sort by Date and Time"
+          >
+            <ArrowUpDown size={13} />
+            <span>{sortOrder === 'desc' ? 'Newest First' : 'Oldest First'}</span>
+          </button>
+        </div>
       </div>
 
       <div className="border border-black overflow-x-auto">
@@ -20,14 +67,14 @@ export default function KycHistoryPage({ records }) {
             </tr>
           </thead>
           <tbody>
-            {records.length === 0 ? (
+            {filteredAndSorted.length === 0 ? (
               <tr>
                 <td colSpan={5} className="p-6 text-center text-neutral-500 uppercase">
-                  No processed KYC records yet.
+                  No processed KYC records found.
                 </td>
               </tr>
             ) : (
-              records.map((r, idx) => {
+              filteredAndSorted.map((r, idx) => {
                 const actionLabel = r.action || r.status || '—';
                 const sectionLabel = r.section ? `${r.section} KYC` : 'KYC';
                 const isApproved = actionLabel === 'APPROVED';
