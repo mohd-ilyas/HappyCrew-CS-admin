@@ -7,6 +7,8 @@ export default function KycTrackerPage({
   setRecords,
   onAddHistoryLog,
   onPersonalApproved,
+  onMutationStart,
+  onMutationEnd,
 }) {
   const [personalModal, setPersonalModal] = useState(null);
   const [bankModal, setBankModal] = useState(null);
@@ -106,6 +108,7 @@ export default function KycTrackerPage({
     if (section === 'bank') setBankModal(null);
     if (section === 'vehicle') setVehicleModal(null);
 
+    onMutationStart?.();
     try {
       const updated = await updateKycStatusByCrewId(record.crewId, {
         section,
@@ -116,6 +119,8 @@ export default function KycTrackerPage({
     } catch (err) {
       updateRecord(record.crewId, prevSnapshot);
       setModalError(err.message || `Failed to approve ${section} KYC.`);
+    } finally {
+      onMutationEnd?.();
     }
   };
 
@@ -188,6 +193,7 @@ export default function KycTrackerPage({
     setVehicleModal(null);
     setReason('');
 
+    onMutationStart?.();
     try {
       const updated = await updateKycStatusByCrewId(record.crewId, {
         section,
@@ -199,6 +205,8 @@ export default function KycTrackerPage({
     } catch (err) {
       updateRecord(record.crewId, prevSnapshot);
       setModalError(err.message || `Failed to reject ${section} KYC.`);
+    } finally {
+      onMutationEnd?.();
     }
   };
 

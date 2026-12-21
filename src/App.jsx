@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Header from './components/Header';
 import Sidebar from './components/Sidebar';
 import LoginPage from './pages/LoginPage';
@@ -66,6 +66,7 @@ export default function App() {
   const [kycHistory, setKycHistory] = useState([]);
   const [crewList, setCrewList] = useState([]);
   const [travelsList, setTravelsList] = useState([]);
+  const suppressSyncUntilRef = useRef(0);
 
   useEffect(() => {
     if (!session) return;
@@ -96,13 +97,14 @@ export default function App() {
     loadDashboardData();
 
     const unsubscribe = subscribeToDriverRealtime(async () => {
+      if (Date.now() < suppressSyncUntilRef.current) return;
       try {
         const [kycData, historyData, crewData] = await Promise.all([
           getKycQueue(),
           getKycHistory(),
           getCrew(),
         ]);
-        if (!cancelled) {
+        if (!cancelled && Date.now() >= suppressSyncUntilRef.current) {
           setKycRecords(kycData);
           setKycHistory(historyData);
           setCrewList(crewData);
@@ -311,6 +313,12 @@ export default function App() {
                 <KycTrackerPage
                   records={pendingKyc}
                   setRecords={setKycRecords}
+                  onMutationStart={() => {
+                    suppressSyncUntilRef.current = Date.now() + 8000;
+                  }}
+                  onMutationEnd={() => {
+                    suppressSyncUntilRef.current = Date.now() + 1500;
+                  }}
                   onAddHistoryLog={(entry) => setKycHistory((prev) => [entry, ...prev])}
                   onPersonalApproved={(record) => {
                     setCrewList((prev) => {
