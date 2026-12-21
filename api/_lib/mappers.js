@@ -246,20 +246,68 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
     vehicleKyc: primaryVehicle
       ? {
           vehicleId: primaryVehicle.id,
-          vehicleType: primaryVehicle.category || '—',
-          ownershipType: primaryVehicle.ownershipType || '—',
-          regNumber: primaryVehicle.rcNumber || '—',
-          chassisNumber: primaryVehicle.chassisNumber || '—',
+          vehicleType: primaryVehicle.category || '',
+          vehicleCategory: primaryVehicle.category || '',
+          subCategory:
+            primaryVehicle.bikeModel ||
+            primaryVehicle.carCategory ||
+            primaryVehicle.autoType ||
+            primaryVehicle.commercialServiceType ||
+            '',
+          ownershipType: (primaryVehicle.ownershipType || '').toUpperCase(),
+          ownerConsent: Boolean(primaryVehicle.ownerConsent),
+          regNumber: primaryVehicle.rcNumber || '',
+          rcNumber: primaryVehicle.rcNumber || '',
+          chassisNumber: primaryVehicle.chassisNumber || '',
+          makerClass: primaryVehicle.makerClass || '',
+          brandName: primaryVehicle.brandName || '',
           model:
             [primaryVehicle.brandName, primaryVehicle.bikeModel || primaryVehicle.carCategory || primaryVehicle.autoType]
               .filter(Boolean)
-              .join(' ') || '—',
+              .join(' ') || '',
+          dateOfManufacture: primaryVehicle.dateOfManufacture
+            ? formatDate(primaryVehicle.dateOfManufacture)
+            : '',
+          registrationDate: primaryVehicle.registrationDate
+            ? formatDate(primaryVehicle.registrationDate)
+            : '',
+          fuelType: primaryVehicle.fuelType || '',
+          registrationState: primaryVehicle.registrationState || '',
+          passengerCapacity: primaryVehicle.passengerCapacity || '',
+          vehicleColor: primaryVehicle.vehicleColor || '',
+          acAvailable: primaryVehicle.acAvailable || '',
+          ownerName: primaryVehicle.ownerName || '',
+          ownerAadharNumber: primaryVehicle.ownerAadhaar || '',
+          ownerMobileNumber: primaryVehicle.ownerMobile || '',
+          ownerRelationship:
+            primaryVehicle.ownerRelationshipOther || primaryVehicle.ownerRelationship || '',
+          rentalAgencyName: primaryVehicle.rentalAgencyName || '',
+          rentalAgencyManagerName: primaryVehicle.rentalManagerName || '',
+          rentalAgencyNumber: primaryVehicle.rentalAgencyNumber || '',
+          rentalAgencyAddress: primaryVehicle.rentalAgencyAddress || '',
+          agreementExpiryDate: primaryVehicle.agreementExpiryDate
+            ? formatDate(primaryVehicle.agreementExpiryDate)
+            : '',
           fitnessCertStatus: docsByField.fitness_certificate?.verified ? 'VERIFIED' : 'PENDING',
+          insuranceProvider: primaryVehicle.insuranceProvider || '',
+          policyNumber: primaryVehicle.insurancePolicyNumber || '',
+          insuranceExpiryDate: primaryVehicle.insuranceExpiryDate
+            ? formatDate(primaryVehicle.insuranceExpiryDate)
+            : '',
           insuranceStatus: primaryVehicle.insuranceExpiryDate
             ? `EXPIRES ${formatDate(primaryVehicle.insuranceExpiryDate)}`
-            : '—',
-          puccNumber: primaryVehicle.puccNumber || '—',
-          permitNumber: primaryVehicle.permitNumber || '—',
+            : '',
+          puccNumber: primaryVehicle.puccNumber || '',
+          puccExpiryDate: primaryVehicle.puccExpiryDate
+            ? formatDate(primaryVehicle.puccExpiryDate)
+            : '',
+          permitName: primaryVehicle.permitName || '',
+          permitNumber: primaryVehicle.permitNumber || '',
+          permitIssuedBy: primaryVehicle.permitIssuer || '',
+          permitCategory: primaryVehicle.permitCategory || '',
+          permitExpiryDate: primaryVehicle.permitExpiryDate
+            ? formatDate(primaryVehicle.permitExpiryDate)
+            : '',
           rcUrl: docsByField.vehicle_rc?.url || '',
           rcUploadUrl: docsByField.vehicle_rc?.url || '',
           insuranceUrl: docsByField.insurance_document?.url || '',
@@ -277,6 +325,7 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
           leftSideUrl: docsByField.vehicle_left?.url || '',
           rightSideUrl: docsByField.vehicle_right?.url || '',
           frontViewWithRiderUrl: docsByField.vehicle_with_rider?.url || '',
+          numberPlateUrl: docsByField.number_plate_photo?.url || '',
         }
       : {
           vehicleType: '—',
