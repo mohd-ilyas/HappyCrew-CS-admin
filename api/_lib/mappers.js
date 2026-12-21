@@ -65,9 +65,13 @@ function buildPublicDocUrl(storagePath) {
   return `${cleanBase}/storage/v1/object/public/${bucket}/${cleanPath}`;
 }
 
+const signedUrlCache = new Map(); // cleanPath -> { url, expiresAt }
+const SIGNED_URL_CACHE_TTL_MS = 45 * 60 * 1000; // 45 mins (tokens live 60 mins)
+
 export async function resolveDocUrlsMap(documents = []) {
   const urlMap = {};
   const pathsToSign = [];
+  const now = Date.now();
 
   for (const doc of documents) {
     if (!doc?.storagePath) continue;
@@ -75,8 +79,14 @@ export async function resolveDocUrlsMap(documents = []) {
       urlMap[doc.storagePath] = doc.storagePath;
     } else {
       const cleanPath = doc.storagePath.replace(/^\/+/, '');
-      pathsToSign.push(cleanPath);
-      urlMap[doc.storagePath] = buildPublicDocUrl(doc.storagePath);
+      const cached = signedUrlCache.get(cleanPath);
+      if (cached && cached.expiresAt > now) {
+        urlMap[doc.storagePath] = cached.url;
+        urlMap[cleanPath] = cached.url;
+      } else {
+        pathsToSign.push(cleanPath);
+        urlMap[doc.storagePath] = buildPublicDocUrl(doc.storagePath);
+      }
     }
   }
 
@@ -86,8 +96,10 @@ export async function resolveDocUrlsMap(documents = []) {
     try {
       const { data } = await admin.storage.from(bucket).createSignedUrls(pathsToSign, 3600);
       if (Array.isArray(data)) {
+        const expiresAt = now + SIGNED_URL_CACHE_TTL_MS;
         for (const item of data) {
           if (item?.path && item?.signedUrl) {
+            signedUrlCache.set(item.path, { url: item.signedUrl, expiresAt });
             urlMap[item.path] = item.signedUrl;
             urlMap[`/${item.path}`] = item.signedUrl;
           }

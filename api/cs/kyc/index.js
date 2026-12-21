@@ -13,19 +13,117 @@ export default async function handler(req, res) {
 
   try {
     const { scope } = req.query || {};
-    const drivers = await prisma.driverProfile.findMany({
-      where: {
-        onboardingStatus: { not: 'draft' },
-      },
-      include: DRIVER_FULL_INCLUDE,
-      orderBy: { updatedAt: 'desc' },
-    });
 
-    const allDocs = drivers.flatMap((d) => d.documents || []);
-    const [signedUrlMap, reviewsMap] = await Promise.all([
-      resolveDocUrlsMap(allDocs),
+    // Fast path for 04 KYC History: no need to sign document URLs
+    if (scope === 'history') {
+      const [logs, drivers, reviewsMap] = await Promise.all([
+        getAuditLogs(300),
+        prisma.driverProfile.findMany({
+          where: { onboardingStatus: { not: 'draft' } },
+          select: {
+            id: true,
+            crewId: true,
+            fullName: true,
+            onboardingStatus: true,
+            updatedAt: true,
+            kyc: { select: { verified: true } },
+            bank: { select: { locked: true } },
+            vehicles: { select: { id: true }, take: 1 },
+            documents: {
+              where: { field: 'vehicle_rc' },
+              select: { field: true, verified: true },
+            },
+          },
+          orderBy: { updatedAt: 'desc' },
+        }),
+        getReviewsMap(),
+      ]);
+
+      const formattedLogs = logs.map((l) => ({
+        id: l.id,
+        driverId: l.driver_id,
+        crewId: l.crew_id,
+        fullName: l.full_name,
+        section: l.section,
+        action: l.action,
+        reason: l.reason || '',
+        createdAtMs: l.created_at ? new Date(l.created_at).getTime() : 0,
+        reviewedAt: formatDateTime(l.created_at),
+      }));
+
+      const seenKeys = new Set(
+        formattedLogs.map((l) => `${l.driverId}:${l.section}:${l.action}`)
+      );
+
+      for (const d of drivers) {
+        const rejDetails = reviewsMap[d.id]?.rejectionDetails || {};
+        const isRejectedState = d.onboardingStatus === 'rejected';
+        const personalStatus = !d.kyc
+          ? null
+          : d.kyc.verified
+            ? 'APPROVED'
+            : isRejectedState && rejDetails.personal
+              ? 'REJECTED'
+              : 'PENDING';
+        const bankStatus = !d.bank
+          ? null
+          : d.bank.locked
+            ? 'APPROVED'
+            : isRejectedState && rejDetails.bank
+              ? 'REJECTED'
+              : 'PENDING';
+        const rcVerified = Boolean(d.documents?.[0]?.verified || d.onboardingStatus === 'approved');
+        const vehicleStatus = !(d.vehicles && d.vehicles.length > 0)
+          ? null
+          : rcVerified
+            ? 'APPROVED'
+            : isRejectedState && rejDetails.vehicle
+              ? 'REJECTED'
+              : 'PENDING';
+
+        const sections = [
+          { key: 'PERSONAL', status: personalStatus, reason: rejDetails.personal || '' },
+          { key: 'BANK', status: bankStatus, reason: rejDetails.bank || '' },
+          { key: 'VEHICLE', status: vehicleStatus, reason: rejDetails.vehicle || '' },
+        ];
+        for (const s of sections) {
+          if (s.status && s.status !== 'PENDING') {
+            const dedupeKey = `${d.id}:${s.key}:${s.status}`;
+            if (!seenKeys.has(dedupeKey)) {
+              seenKeys.add(dedupeKey);
+              formattedLogs.push({
+                id: `${d.id}-${s.key}`,
+                driverId: d.id,
+                crewId: d.crewId || d.id,
+                fullName: (d.fullName || '').toUpperCase(),
+                section: s.key,
+                action: s.status,
+                reason: s.status === 'REJECTED' ? s.reason : '',
+                createdAtMs: d.updatedAt ? new Date(d.updatedAt).getTime() : 0,
+                reviewedAt: d.updatedAt ? formatDateTime(d.updatedAt) : '—',
+              });
+            }
+          }
+        }
+      }
+
+      formattedLogs.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+      return res.status(200).json({ ok: true, records: formattedLogs });
+    }
+
+    const [drivers, reviewsMap] = await Promise.all([
+      prisma.driverProfile.findMany({
+        where: {
+          onboardingStatus: { not: 'draft' },
+        },
+        include: DRIVER_FULL_INCLUDE,
+        orderBy: { updatedAt: 'desc' },
+      }),
       getReviewsMap(),
     ]);
+
+    const allDocs = drivers.flatMap((d) => d.documents || []);
+    const signedUrlMap = await resolveDocUrlsMap(allDocs);
     const mapped = drivers.map((d) =>
       mapDriverToKycRecord(
         {
@@ -40,63 +138,11 @@ export default async function handler(req, res) {
     if (scope === 'queue') {
       const queue = mapped.filter(
         (item) =>
-          item.status === 'PENDING' ||
           item.personalStatus === 'PENDING' ||
           item.bankStatus === 'PENDING' ||
           item.vehicleStatus === 'PENDING'
       );
       return res.status(200).json({ ok: true, records: queue });
-    }
-
-    if (scope === 'history') {
-      const logs = await getAuditLogs(300);
-      const formattedLogs = logs.map((l) => ({
-        id: l.id,
-        driverId: l.driver_id,
-        crewId: l.crew_id,
-        fullName: l.full_name,
-        section: l.section,
-        action: l.action,
-        reason: l.reason || '',
-        createdAtMs: l.created_at ? new Date(l.created_at).getTime() : 0,
-        reviewedAt: formatDateTime(l.created_at),
-      }));
-
-      // Track which (driverId, section, action) already have audit log entries
-      const seenKeys = new Set(
-        formattedLogs.map((l) => `${l.driverId}:${l.section}:${l.action}`)
-      );
-
-      // Include any earlier approved/rejected sections from before cs_kyc_audit_logs existed
-      for (const item of mapped) {
-        const sections = [
-          { key: 'PERSONAL', status: item.personalStatus, reason: item.rejectionReasons?.personal || '' },
-          { key: 'BANK', status: item.bankStatus, reason: item.rejectionReasons?.bank || '' },
-          { key: 'VEHICLE', status: item.vehicleStatus, reason: item.rejectionReasons?.vehicle || '' },
-        ];
-        for (const s of sections) {
-          if (s.status && s.status !== 'PENDING') {
-            const dedupeKey = `${item.driverId}:${s.key}:${s.status}`;
-            if (!seenKeys.has(dedupeKey)) {
-              seenKeys.add(dedupeKey);
-              formattedLogs.push({
-                id: `${item.id}-${s.key}`,
-                driverId: item.driverId,
-                crewId: item.crewId,
-                fullName: item.fullName,
-                section: s.key,
-                action: s.status,
-                reason: s.status === 'REJECTED' ? s.reason : '',
-                createdAtMs: item.updatedAtMs || 0,
-                reviewedAt: item.reviewedAt || '—',
-              });
-            }
-          }
-        }
-      }
-
-      formattedLogs.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-      return res.status(200).json({ ok: true, records: formattedLogs });
     }
 
     return res.status(200).json({ ok: true, records: mapped });
