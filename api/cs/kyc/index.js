@@ -26,9 +26,9 @@ export default async function handler(req, res) {
             fullName: true,
             onboardingStatus: true,
             updatedAt: true,
-            kyc: { select: { verified: true } },
-            bank: { select: { locked: true } },
-            vehicles: { select: { id: true }, take: 1 },
+            kyc: { select: { verified: true, updatedAt: true } },
+            bank: { select: { locked: true, updatedAt: true } },
+            vehicles: { select: { id: true, updatedAt: true }, take: 1 },
             documents: {
               where: { field: 'vehicle_rc' },
               select: { field: true, verified: true },
@@ -82,9 +82,24 @@ export default async function handler(req, res) {
               : 'PENDING';
 
         const sections = [
-          { key: 'PERSONAL', status: personalStatus, reason: rejDetails.personal || '' },
-          { key: 'BANK', status: bankStatus, reason: rejDetails.bank || '' },
-          { key: 'VEHICLE', status: vehicleStatus, reason: rejDetails.vehicle || '' },
+          {
+            key: 'PERSONAL',
+            status: personalStatus,
+            reason: rejDetails.personal || '',
+            ts: d.kyc?.updatedAt || d.updatedAt,
+          },
+          {
+            key: 'BANK',
+            status: bankStatus,
+            reason: rejDetails.bank || '',
+            ts: d.bank?.updatedAt || d.updatedAt,
+          },
+          {
+            key: 'VEHICLE',
+            status: vehicleStatus,
+            reason: rejDetails.vehicle || '',
+            ts: d.vehicles?.[0]?.updatedAt || d.updatedAt,
+          },
         ];
         for (const s of sections) {
           if (s.status && s.status !== 'PENDING') {
@@ -99,8 +114,8 @@ export default async function handler(req, res) {
                 section: s.key,
                 action: s.status,
                 reason: s.status === 'REJECTED' ? s.reason : '',
-                createdAtMs: d.updatedAt ? new Date(d.updatedAt).getTime() : 0,
-                reviewedAt: d.updatedAt ? formatDateTime(d.updatedAt) : '—',
+                createdAtMs: s.ts ? new Date(s.ts).getTime() : 0,
+                reviewedAt: s.ts ? formatDateTime(s.ts) : '—',
               });
             }
           }
