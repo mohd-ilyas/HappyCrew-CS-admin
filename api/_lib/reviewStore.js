@@ -70,18 +70,35 @@ export async function getAuditLogs(limit = 300) {
 export async function getReviewsMap() {
   try {
     await ensureReviewTable();
-    const rows = await prisma.$queryRawUnsafe(
-      `SELECT driver_id, rejection_reason, rejection_details FROM cs_kyc_reviews`
-    );
+    const [rows, latestLogs] = await Promise.all([
+      prisma.$queryRawUnsafe(
+        `SELECT driver_id, rejection_reason, rejection_details FROM cs_kyc_reviews`
+      ),
+      prisma.$queryRawUnsafe(
+        `SELECT DISTINCT ON (driver_id, section) driver_id, section, created_at FROM cs_kyc_audit_logs WHERE section IN ('PERSONAL', 'BANK') ORDER BY driver_id, section, created_at DESC`
+      ),
+    ]);
     const map = {};
     for (const row of rows || []) {
       map[row.driver_id] = {
         rejectionReason: row.rejection_reason || '',
         rejectionDetails:
           row.rejection_details && typeof row.rejection_details === 'object'
-            ? row.rejection_details
+            ? { ...row.rejection_details }
             : {},
       };
+    }
+    for (const log of latestLogs || []) {
+      if (!map[log.driver_id]) {
+        map[log.driver_id] = { rejectionReason: '', rejectionDetails: {} };
+      }
+      const details = map[log.driver_id].rejectionDetails;
+      if (log.section === 'PERSONAL' && !details.personalReviewedAt && log.created_at) {
+        details.personalReviewedAt = new Date(log.created_at).toISOString();
+      }
+      if (log.section === 'BANK' && !details.bankReviewedAt && log.created_at) {
+        details.bankReviewedAt = new Date(log.created_at).toISOString();
+      }
     }
     return map;
   } catch {
@@ -92,18 +109,32 @@ export async function getReviewsMap() {
 export async function getReviewByDriverId(driverId) {
   try {
     await ensureReviewTable();
-    const rows = await prisma.$queryRawUnsafe(
-      `SELECT driver_id, rejection_reason, rejection_details FROM cs_kyc_reviews WHERE driver_id = $1`,
-      String(driverId)
-    );
+    const [rows, latestLogs] = await Promise.all([
+      prisma.$queryRawUnsafe(
+        `SELECT driver_id, rejection_reason, rejection_details FROM cs_kyc_reviews WHERE driver_id = $1`,
+        String(driverId)
+      ),
+      prisma.$queryRawUnsafe(
+        `SELECT DISTINCT ON (section) section, created_at FROM cs_kyc_audit_logs WHERE driver_id = $1 AND section IN ('PERSONAL', 'BANK') ORDER BY section, created_at DESC`,
+        String(driverId)
+      ),
+    ]);
     const row = rows?.[0];
-    if (!row) return { rejectionReason: '', rejectionDetails: {} };
+    const details =
+      row?.rejection_details && typeof row.rejection_details === 'object'
+        ? { ...row.rejection_details }
+        : {};
+    for (const log of latestLogs || []) {
+      if (log.section === 'PERSONAL' && !details.personalReviewedAt && log.created_at) {
+        details.personalReviewedAt = new Date(log.created_at).toISOString();
+      }
+      if (log.section === 'BANK' && !details.bankReviewedAt && log.created_at) {
+        details.bankReviewedAt = new Date(log.created_at).toISOString();
+      }
+    }
     return {
-      rejectionReason: row.rejection_reason || '',
-      rejectionDetails:
-        row.rejection_details && typeof row.rejection_details === 'object'
-          ? row.rejection_details
-          : {},
+      rejectionReason: row?.rejection_reason || '',
+      rejectionDetails: details,
     };
   } catch {
     return { rejectionReason: '', rejectionDetails: {} };

@@ -451,7 +451,24 @@ export function mapDriverToCrewRow(driver) {
       ? driver.rejectionDetails
       : {};
   const isBlocked = Boolean(rejDetails.blocked);
-  const bankApproved = Boolean(driver.bank?.locked);
+  const RESUBMIT_GRACE_MS = 3000;
+  const bankReviewedAtMs = rejDetails.bankReviewedAt
+    ? new Date(rejDetails.bankReviewedAt).getTime()
+    : 0;
+  const bankUpdatedAtMs = driver.bank?.updatedAt ? new Date(driver.bank.updatedAt).getTime() : 0;
+  const bankResubmitted =
+    bankReviewedAtMs > 0 && bankUpdatedAtMs > bankReviewedAtMs + RESUBMIT_GRACE_MS;
+
+  const bankStatus = !driver.bank
+    ? null
+    : bankResubmitted
+      ? 'PENDING'
+      : driver.bank.locked
+        ? 'APPROVED'
+        : driver.onboardingStatus === 'rejected' && rejDetails.bank
+          ? 'REJECTED'
+          : 'PENDING';
+
   const rcVerified = Boolean(
     (driver.documents || []).find((d) => d.field === 'vehicle_rc' && d.verified)
   );
@@ -487,7 +504,7 @@ export function mapDriverToCrewRow(driver) {
     noOfVehicles: approvedVehicleCount,
     vehiclesKyc: approvedVehicleCount > 0 ? 'VERIFIED' : vehicleStatus || 'PENDING',
     vehicleStatus,
-    bankStatus: !driver.bank ? null : bankApproved ? 'APPROVED' : 'PENDING',
+    bankStatus,
     referredBy: driver.referralCode || 'DIRECT',
     referredTo: '—',
     isBlocked,
