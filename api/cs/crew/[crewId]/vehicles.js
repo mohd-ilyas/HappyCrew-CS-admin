@@ -1,5 +1,6 @@
 import prisma from '../../../_lib/prisma.js';
 import { setCors, sendError } from '../../../_lib/cors.js';
+import { requireAdmin } from '../../../_lib/auth.js';
 import { findDriverByIdOrCrewId } from '../../../_lib/driverLookup.js';
 import { mapVehicleToCrewVehicle, resolveDocUrlsMap } from '../../../_lib/mappers.js';
 import {
@@ -11,6 +12,9 @@ import {
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
 
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
+
   const { crewId } = req.query || {};
   if (!crewId) return sendError(res, 400, 'crewId is required');
 
@@ -19,6 +23,10 @@ export default async function handler(req, res) {
     if (!driver) return sendError(res, 404, 'Crew member not found');
 
     if (req.method === 'GET') {
+      const scope = req.query?.scope;
+      if (scope === 'approved' && !driver.kyc?.verified) {
+        return res.status(200).json({ ok: true, vehicles: [] });
+      }
       const [signedUrlMap, review] = await Promise.all([
         resolveDocUrlsMap(driver.documents || []),
         getReviewByDriverId(driver.id),
@@ -30,7 +38,7 @@ export default async function handler(req, res) {
         (driver.documents || []).find((d) => d.field === 'vehicle_rc' && d.verified)
       );
 
-      const vehicles = allVehicles.map((v, idx) => {
+      let vehicles = allVehicles.map((v, idx) => {
         const rev = vehicleReviews[v.id];
         let fallbackRev = rev;
         if (
@@ -49,6 +57,9 @@ export default async function handler(req, res) {
           fallbackRev || { status: 'PENDING', reason: '' }
         );
       });
+      if (scope === 'approved') {
+        vehicles = vehicles.filter((v) => v.status === 'APPROVED');
+      }
       return res.status(200).json({ ok: true, vehicles });
     }
 
@@ -58,31 +69,46 @@ export default async function handler(req, res) {
       const vehicle = idx >= 0 ? driver.vehicles[idx] : null;
       if (!vehicle) return sendError(res, 404, 'Vehicle not found');
 
-      const verified = status === 'APPROVED';
-      const [prevReview] = await Promise.all([
-        getReviewByDriverId(driver.id),
-        prisma.driverDocument.updateMany({
-          where: {
-            driverId: driver.id,
-            field: {
-              in: [
-                'vehicle_rc',
-                'insurance_document',
-                'pucc_document',
-                'permit_document',
-                'fitness_certificate',
-              ],
-            },
-          },
-          data: { verified },
-        }),
-      ]);
+      const prevReview = await getReviewByDriverId(driver.id);
+      const prevDetails = { ...(prevReview.rejectionDetails || {}) };
+      if (prevDetails.blocked) {
+        return res.status(403).json({
+          ok: false,
+          code: 'ACCOUNT_BLOCKED',
+          error: 'Account is blocked. Unblock before reviewing KYC.',
+        });
+      }
+      if (!driver.kyc?.verified) {
+        return res.status(409).json({
+          ok: false,
+          code: 'PERSONAL_KYC_REQUIRED',
+          error: 'First approve Personal KYC to proceed with Bank KYC or Vehicle KYC review.',
+        });
+      }
 
-      const nextDetails = { ...(prevReview.rejectionDetails || {}) };
+      const verified = status === 'APPROVED';
+      await prisma.driverDocument.updateMany({
+        where: {
+          driverId: driver.id,
+          field: {
+            in: [
+              'vehicle_rc',
+              'insurance_document',
+              'pucc_document',
+              'permit_document',
+              'fitness_certificate',
+            ],
+          },
+        },
+        data: { verified },
+      });
+
+      const nextDetails = prevDetails;
       const vehicleReviews = { ...(nextDetails.vehicles || {}) };
       vehicleReviews[vehicleId] = {
         status,
         reason: status === 'APPROVED' ? '' : reason,
+        reviewedAt: new Date().toISOString(),
       };
       nextDetails.vehicles = vehicleReviews;
       if (status === 'APPROVED') {
@@ -90,6 +116,15 @@ export default async function handler(req, res) {
       } else if (reason) {
         nextDetails.vehicle = reason;
       }
+
+      const hasApprovedVehicle = (driver.vehicles || []).some(
+        (v) => vehicleReviews[v.id]?.status === 'APPROVED'
+      );
+      const canGoOnlineAfter =
+        !nextDetails.blocked &&
+        Boolean(driver.kyc?.verified) &&
+        Boolean(driver.bank?.locked) &&
+        hasApprovedVehicle;
 
       await Promise.all([
         saveReview(driver.id, prevReview.rejectionReason, nextDetails),
@@ -99,8 +134,14 @@ export default async function handler(req, res) {
           fullName: driver.fullName,
           section: 'VEHICLE',
           action: status,
-          reason: status === 'APPROVED' ? '' : reason,
+          reason: `[${admin.email || admin.id}] ${status === 'APPROVED' ? '' : reason}`.trim(),
         }),
+        !canGoOnlineAfter
+          ? prisma.driverProfile.update({
+              where: { id: driver.id },
+              data: { isOnline: false },
+            })
+          : Promise.resolve(),
       ]);
 
       const signedUrlMap = await resolveDocUrlsMap(driver.documents || []);

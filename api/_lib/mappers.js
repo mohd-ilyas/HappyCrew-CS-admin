@@ -296,7 +296,17 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
     vehicleStatus,
     isBlocked: Boolean(rejDetails.blocked),
     blockReason: rejDetails.blockReason || '',
+    blockedAt: rejDetails.blockedAt || null,
+    blockedBy: rejDetails.blockedBy || null,
+    unblockedAt: rejDetails.unblockedAt || null,
+    unblockedBy: rejDetails.unblockedBy || null,
+    blockHistory: Array.isArray(rejDetails.blockHistory) ? rejDetails.blockHistory : [],
     accountStatus: rejDetails.blocked ? 'BLOCKED' : 'ACTIVE',
+    canGoOnline:
+      !rejDetails.blocked &&
+      personalStatus === 'APPROVED' &&
+      bankStatus === 'APPROVED' &&
+      vehiclesList.some((v) => v.status === 'APPROVED'),
     updatedAtMs: driver.updatedAt ? new Date(driver.updatedAt).getTime() : 0,
     reason: driver.rejectionReason || '',
     rejectionReason: driver.rejectionReason || '',
@@ -503,17 +513,66 @@ export function mapDriverToCrewRow(driver) {
     username: driver.username || '',
     noOfVehicles: approvedVehicleCount,
     vehiclesKyc: approvedVehicleCount > 0 ? 'VERIFIED' : vehicleStatus || 'PENDING',
+    personalStatus: !driver.kyc
+      ? null
+      : driver.kyc.verified
+        ? 'APPROVED'
+        : driver.onboardingStatus === 'rejected' &&
+            (rejDetails.personal || (!rejDetails.bank && !rejDetails.vehicle))
+          ? 'REJECTED'
+          : 'PENDING',
     vehicleStatus,
     bankStatus,
     referredBy: driver.referralCode || 'DIRECT',
     referredTo: '—',
     isBlocked,
     blockReason: rejDetails.blockReason || '',
+    blockedAt: rejDetails.blockedAt || null,
+    blockedBy: rejDetails.blockedBy || null,
     status: isBlocked ? 'BLOCKED' : 'ACTIVE',
     onboardingStatus: driver.onboardingStatus,
     isOnline: Boolean(driver.isOnline),
+    canGoOnline:
+      !isBlocked &&
+      Boolean(driver.kyc?.verified) &&
+      bankStatus === 'APPROVED' &&
+      approvedVehicleCount > 0,
     serviceOption: driver.serviceOption || null,
     serviceTier: driver.serviceTier || null,
+  };
+}
+
+export function showInKycTracker(record) {
+  if (!record) return false;
+  const accountStatus = record.accountStatus || (record.isBlocked ? 'BLOCKED' : 'ACTIVE');
+  if (accountStatus !== 'ACTIVE') return false;
+  if (record.personalStatus === 'REJECTED') return false;
+  const anyVehiclePending = Array.isArray(record.vehiclesList)
+    ? record.vehiclesList.some((v) => v.status === 'PENDING')
+    : record.vehicleStatus === 'PENDING';
+  return (
+    record.personalStatus === 'PENDING' ||
+    record.bankStatus === 'PENDING' ||
+    anyVehiclePending
+  );
+}
+
+export function mapDriverToApprovedCrewRecord(record) {
+  if (!record || record.personalStatus !== 'APPROVED') {
+    return null;
+  }
+
+  const approvedVehicles = Array.isArray(record.vehiclesList)
+    ? record.vehiclesList.filter((v) => v.status === 'APPROVED')
+    : [];
+
+  return {
+    ...record,
+    bankKyc: record.bankStatus === 'APPROVED' ? record.bankKyc : null,
+    vehiclesList: approvedVehicles,
+    vehicles: approvedVehicles,
+    vehicleKyc: approvedVehicles[0] || null,
+    vehicleStatus: approvedVehicles.length > 0 ? 'APPROVED' : null,
   };
 }
 

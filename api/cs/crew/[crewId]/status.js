@@ -1,5 +1,6 @@
 import prisma from '../../../_lib/prisma.js';
 import { setCors, sendError } from '../../../_lib/cors.js';
+import { requireAdmin } from '../../../_lib/auth.js';
 import { DRIVER_FULL_INCLUDE, findDriverByIdOrCrewId } from '../../../_lib/driverLookup.js';
 import { mapDriverToCrewRow } from '../../../_lib/mappers.js';
 import {
@@ -14,6 +15,9 @@ export default async function handler(req, res) {
   if (req.method !== 'PATCH') {
     return sendError(res, 405, 'Method not allowed');
   }
+
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
 
   const { crewId } = req.query || {};
   if (!crewId) return sendError(res, 400, 'crewId is required');
@@ -34,14 +38,38 @@ export default async function handler(req, res) {
           ? false
           : !currentlyBlocked;
 
-    const reason = nextBlocked ? String(req.body?.reason || '').trim() : '';
+    const reason = String(req.body?.reason || '').trim();
+    if (nextBlocked && !reason) {
+      return sendError(res, 400, 'A non-empty block reason is required.', 'BLOCK_REASON_REQUIRED');
+    }
+
+    const nowIso = new Date().toISOString();
+    const adminIdentity = admin.email || admin.name || admin.id;
+    const history = Array.isArray(prevDetails.blockHistory) ? [...prevDetails.blockHistory] : [];
 
     prevDetails.blocked = nextBlocked;
     if (nextBlocked) {
       prevDetails.blockReason = reason;
+      prevDetails.blockedAt = nowIso;
+      prevDetails.blockedBy = adminIdentity;
+      history.push({
+        action: 'BLOCKED',
+        reason,
+        at: nowIso,
+        by: adminIdentity,
+      });
     } else {
       delete prevDetails.blockReason;
+      prevDetails.unblockedAt = nowIso;
+      prevDetails.unblockedBy = adminIdentity;
+      history.push({
+        action: 'UNBLOCKED',
+        reason: reason || 'Unblocked by CS Admin',
+        at: nowIso,
+        by: adminIdentity,
+      });
     }
+    prevDetails.blockHistory = history;
 
     const [updated] = await Promise.all([
       prisma.driverProfile.update({
@@ -56,7 +84,7 @@ export default async function handler(req, res) {
         fullName: driver.fullName,
         section: 'ACCOUNT',
         action: nextBlocked ? 'BLOCKED' : 'UNBLOCKED',
-        reason,
+        reason: `[${adminIdentity}] ${reason}`.trim(),
       }),
     ]);
 

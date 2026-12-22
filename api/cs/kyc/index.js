@@ -1,7 +1,13 @@
 import prisma from '../../_lib/prisma.js';
 import { setCors, sendError } from '../../_lib/cors.js';
+import { requireAdmin } from '../../_lib/auth.js';
 import { DRIVER_FULL_INCLUDE } from '../../_lib/driverLookup.js';
-import { formatDateTime, mapDriverToKycRecord, resolveDocUrlsMap } from '../../_lib/mappers.js';
+import {
+  formatDateTime,
+  mapDriverToKycRecord,
+  resolveDocUrlsMap,
+  showInKycTracker,
+} from '../../_lib/mappers.js';
 import { getAuditLogs, getReviewsMap } from '../../_lib/reviewStore.js';
 
 export default async function handler(req, res) {
@@ -10,6 +16,9 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') {
     return sendError(res, 405, 'Method not allowed');
   }
+
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
 
   try {
     const { scope } = req.query || {};
@@ -151,13 +160,13 @@ export default async function handler(req, res) {
     );
 
     if (scope === 'queue') {
-      const queue = mapped.filter(
-        (item) =>
-          item.personalStatus === 'PENDING' ||
-          item.bankStatus === 'PENDING' ||
-          item.vehicleStatus === 'PENDING'
-      );
+      const queue = mapped.filter((item) => showInKycTracker(item));
       return res.status(200).json({ ok: true, records: queue });
+    }
+
+    if (scope === 'blocked') {
+      const blocked = mapped.filter((item) => item.isBlocked);
+      return res.status(200).json({ ok: true, records: blocked });
     }
 
     return res.status(200).json({ ok: true, records: mapped });

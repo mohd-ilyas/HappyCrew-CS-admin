@@ -561,6 +561,11 @@ export default function KycTrackerPage({
 
               <ModalActionButtons
                 isApproved={personalModal.personalStatus === 'APPROVED'}
+                disabledReason={
+                  personalModal.isBlocked
+                    ? 'Account is blocked. Unblock before reviewing KYC.'
+                    : ''
+                }
                 onApprove={() => handleApprove(personalModal, 'personal')}
                 onReject={() => openReject(personalModal, 'personal')}
               />
@@ -611,6 +616,13 @@ export default function KycTrackerPage({
 
               <ModalActionButtons
                 isApproved={bankModal.bankStatus === 'APPROVED'}
+                disabledReason={
+                  bankModal.isBlocked
+                    ? 'Account is blocked. Unblock before reviewing KYC.'
+                    : bankModal.personalStatus !== 'APPROVED'
+                      ? 'First approve Personal KYC to proceed with Bank KYC or Vehicle KYC review.'
+                      : ''
+                }
                 onApprove={() => handleApprove(bankModal, 'bank')}
                 onReject={() => openReject(bankModal, 'bank')}
               />
@@ -771,6 +783,13 @@ export default function KycTrackerPage({
 
               <ModalActionButtons
                 isApproved={vehicleModal.vehicleStatus === 'APPROVED'}
+                disabledReason={
+                  vehicleModal.isBlocked
+                    ? 'Account is blocked. Unblock before reviewing KYC.'
+                    : vehicleModal.personalStatus !== 'APPROVED'
+                      ? 'First approve Personal KYC to proceed with Bank KYC or Vehicle KYC review.'
+                      : ''
+                }
                 onApprove={() => handleApprove(vehicleModal, 'vehicle')}
                 onReject={() => openReject(vehicleModal, 'vehicle')}
               />
@@ -897,18 +916,23 @@ export default function KycTrackerPage({
   );
 }
 
-function ModalActionButtons({ isApproved, onApprove, onReject }) {
+function ModalActionButtons({ isApproved, disabledReason = '', onApprove, onReject }) {
+  const isDisabled = isApproved || Boolean(disabledReason);
   return (
     <div className="pt-3 border-t border-black space-y-2">
-      {isApproved && (
+      {disabledReason ? (
+        <div className="p-2 text-center font-bold uppercase border border-red-600 bg-red-50 text-red-700 text-[11px]">
+          {disabledReason}
+        </div>
+      ) : isApproved ? (
         <div className="p-2 text-center font-bold uppercase border border-black bg-neutral-100 text-[11px]">
           Already Approved
         </div>
-      )}
+      ) : null}
       <div className="flex items-center gap-2">
         <button
           type="button"
-          disabled={isApproved}
+          disabled={isDisabled}
           onClick={onApprove}
           className="flex-1 bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         >
@@ -916,7 +940,7 @@ function ModalActionButtons({ isApproved, onApprove, onReject }) {
         </button>
         <button
           type="button"
-          disabled={isApproved}
+          disabled={isDisabled}
           onClick={onReject}
           className="flex-1 border border-black bg-white text-black py-2 font-bold uppercase hover:bg-neutral-100 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         >

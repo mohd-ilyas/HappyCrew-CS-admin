@@ -8,11 +8,12 @@ export const NAV_ITEMS = [
   { id: 'ticket-history', num: '02', label: 'Ticket History' },
   { id: 'kyc-tracker', num: '03', label: 'KYC Tracker' },
   { id: 'kyc-history', num: '04', label: 'KYC History' },
-  { id: 'user-data', num: '05', label: 'User Data' },
-  { id: 'crew-data', num: '06', label: 'Crew Data' },
-  { id: 'travels', num: '07', label: 'Travels' },
-  { id: 'announcements', num: '08', label: 'Announcements' },
-  { id: 'help', num: '09', label: 'Help' },
+  { id: 'blocked-at-kyc', num: '05', label: 'BLOCKED [At KYC]' },
+  { id: 'user-data', num: '06', label: 'User Data' },
+  { id: 'crew-data', num: '07', label: 'Crew Data' },
+  { id: 'travels', num: '08', label: 'Travels' },
+  { id: 'announcements', num: '09', label: 'Announcements' },
+  { id: 'help', num: '10', label: 'Help' },
 ];
 
 export const TICKET_SOURCE_ENUM = ['CREW', 'TRAVELS', 'USER'];

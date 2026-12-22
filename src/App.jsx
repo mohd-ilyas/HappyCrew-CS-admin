@@ -8,13 +8,16 @@ import TicketHistoryPage from './pages/TicketHistoryPage';
 import KycTrackerPage from './pages/KycTrackerPage';
 import KycHistoryPage from './pages/KycHistoryPage';
 import CrewDataPage from './pages/CrewDataPage';
+import { BlockedAtKycPage } from './pages/BlockedAtKycPage';
 import TravelsPage from './pages/TravelsPage';
 import PlaceholderPage from './pages/PlaceholderPage';
 import { SESSION_STORAGE_KEY } from './data/csMockData';
 import { subscribeToDriverRealtime } from './lib/realtime';
+import { supabase } from './lib/supabase';
 import {
   closeTicket,
   createTravel,
+  getBlockedCrew,
   getCrew,
   getKycHistory,
   getKycQueue,
@@ -65,8 +68,33 @@ export default function App() {
   const [kycRecords, setKycRecords] = useState([]);
   const [kycHistory, setKycHistory] = useState([]);
   const [crewList, setCrewList] = useState([]);
+  const [blockedCrew, setBlockedCrew] = useState([]);
+  const [blockedLoading, setBlockedLoading] = useState(false);
   const [travelsList, setTravelsList] = useState([]);
   const suppressSyncUntilRef = useRef(0);
+
+  useEffect(() => {
+    if (!supabase) return undefined;
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      const user = data?.session?.user;
+      const role = user?.app_metadata?.role || user?.user_metadata?.role;
+      if (!user || role !== 'admin') {
+        setSession(null);
+      }
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((event, nextAuthSession) => {
+      if (!active) return;
+      if (event === 'SIGNED_OUT' || !nextAuthSession?.user) {
+        setSession(null);
+      }
+    });
+    return () => {
+      active = false;
+      sub?.subscription?.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     if (!session) return;
@@ -75,18 +103,21 @@ export default function App() {
     async function loadDashboardData() {
       setLoading(true);
       try {
-        const [ticketsRes, kycRes, kycHistoryRes, crewRes, travelsRes] = await Promise.allSettled([
-          getTickets(),
-          getKycQueue(),
-          getKycHistory(),
-          getCrew(),
-          getTravels(),
-        ]);
+        const [ticketsRes, kycRes, kycHistoryRes, crewRes, blockedRes, travelsRes] =
+          await Promise.allSettled([
+            getTickets(),
+            getKycQueue(),
+            getKycHistory(),
+            getCrew(),
+            getBlockedCrew(),
+            getTravels(),
+          ]);
         if (!cancelled) {
           setTickets(ticketsRes.status === 'fulfilled' ? ticketsRes.value : []);
           setKycRecords(kycRes.status === 'fulfilled' ? kycRes.value : []);
           setKycHistory(kycHistoryRes.status === 'fulfilled' ? kycHistoryRes.value : []);
           setCrewList(crewRes.status === 'fulfilled' ? crewRes.value : []);
+          setBlockedCrew(blockedRes.status === 'fulfilled' ? blockedRes.value : []);
           setTravelsList(travelsRes.status === 'fulfilled' ? travelsRes.value : []);
         }
       } finally {
@@ -99,15 +130,17 @@ export default function App() {
     const unsubscribe = subscribeToDriverRealtime(async () => {
       if (Date.now() < suppressSyncUntilRef.current) return;
       try {
-        const [kycData, historyData, crewData] = await Promise.all([
+        const [kycData, historyData, crewData, blockedData] = await Promise.all([
           getKycQueue(),
           getKycHistory(),
           getCrew(),
+          getBlockedCrew(),
         ]);
         if (!cancelled && Date.now() >= suppressSyncUntilRef.current) {
           setKycRecords(kycData);
           setKycHistory(historyData);
           setCrewList(crewData);
+          setBlockedCrew(blockedData);
         }
       } catch {
         // ignore transient realtime sync errors
@@ -123,12 +156,20 @@ export default function App() {
   // Refresh relevant tab data immediately on tab switch without requiring manual page reload
   useEffect(() => {
     if (!session) return;
-    if (activeTab === 'kyc-tracker' || activeTab === 'kyc-history' || activeTab === 'crew-data') {
-      Promise.allSettled([getKycQueue(), getKycHistory(), getCrew()]).then(
-        ([kycRes, histRes, crewRes]) => {
+    if (
+      activeTab === 'kyc-tracker' ||
+      activeTab === 'kyc-history' ||
+      activeTab === 'crew-data' ||
+      activeTab === 'blocked-at-kyc'
+    ) {
+      if (activeTab === 'blocked-at-kyc') setBlockedLoading(true);
+      Promise.allSettled([getKycQueue(), getKycHistory(), getCrew(), getBlockedCrew()]).then(
+        ([kycRes, histRes, crewRes, blockedRes]) => {
           if (kycRes.status === 'fulfilled') setKycRecords(kycRes.value);
           if (histRes.status === 'fulfilled') setKycHistory(histRes.value);
           if (crewRes.status === 'fulfilled') setCrewList(crewRes.value);
+          if (blockedRes.status === 'fulfilled') setBlockedCrew(blockedRes.value);
+          setBlockedLoading(false);
         }
       );
     }
@@ -145,12 +186,16 @@ export default function App() {
   const pendingKyc = useMemo(
     () =>
       kycRecords.filter((k) => {
-        const hasVehicles = Array.isArray(k.vehicles) && k.vehicles.length > 0;
-        const effectiveVehicleStatus = hasVehicles ? k.vehicleStatus : null;
+        const accountStatus = k.accountStatus || (k.isBlocked ? 'BLOCKED' : 'ACTIVE');
+        if (accountStatus !== 'ACTIVE') return false;
+        if (k.personalStatus === 'REJECTED') return false;
+        const anyVehiclePending = Array.isArray(k.vehiclesList)
+          ? k.vehiclesList.some((v) => v.status === 'PENDING')
+          : k.vehicleStatus === 'PENDING';
         return (
           k.personalStatus === 'PENDING' ||
           k.bankStatus === 'PENDING' ||
-          effectiveVehicleStatus === 'PENDING'
+          anyVehiclePending
         );
       }),
     [kycRecords]
@@ -179,6 +224,9 @@ export default function App() {
   }
 
   function handleLogout() {
+    if (supabase) {
+      void supabase.auth.signOut();
+    }
     try {
       localStorage.removeItem(SESSION_STORAGE_KEY);
     } catch {
@@ -236,8 +284,12 @@ export default function App() {
     try {
       const updated = await toggleCrewStatus(crewId, { status: nextStatus, reason });
       setCrewList((prev) => prev.map((c) => (c.crewId === crewId ? updated : c)));
+      const [blockedData, kycData] = await Promise.all([getBlockedCrew(), getKycQueue()]);
+      setBlockedCrew(blockedData);
+      setKycRecords(kycData);
     } catch {
       getCrew().then(setCrewList).catch(() => {});
+      getBlockedCrew().then(setBlockedCrew).catch(() => {});
     } finally {
       suppressSyncUntilRef.current = Date.now() + 1500;
     }
@@ -281,6 +333,7 @@ export default function App() {
           onSelectTab={setActiveTab}
           openTicketsCount={openTickets.length}
           pendingKycCount={pendingKyc.length}
+          blockedCount={blockedCrew.length}
         />
 
         <main className="flex-1 min-w-0 p-3 lg:p-4 overflow-x-auto bg-white">
@@ -382,6 +435,16 @@ export default function App() {
 
               {activeTab === 'kyc-history' && (
                 <KycHistoryPage records={kycHistory} />
+              )}
+
+              {activeTab === 'blocked-at-kyc' && (
+                <BlockedAtKycPage
+                  blockedCrew={blockedCrew}
+                  loading={blockedLoading}
+                  onUnblock={async (crewId) => {
+                    await handleToggleCrewStatus(crewId, { status: 'ACTIVE', reason: '' });
+                  }}
+                />
               )}
 
               {activeTab === 'crew-data' && (

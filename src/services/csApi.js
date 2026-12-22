@@ -1,13 +1,24 @@
 // src/services/csApi.js
+import { supabase } from '../lib/supabase';
+
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
+async function getAuthHeaders() {
+  if (!supabase) return {};
+  const { data } = await supabase.auth.getSession();
+  const token = data?.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 async function apiRequest(path, options = {}) {
+  const authHeaders = await getAuthHeaders();
   const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
     headers: {
       'Content-Type': 'application/json',
+      ...authHeaders,
       ...(options.headers || {}),
     },
-    ...options,
   });
 
   const contentType = res.headers.get('content-type') || '';
@@ -85,19 +96,28 @@ export async function getKycHistory() {
   return data.records || [];
 }
 
-export async function fetchPersonalKycByCrewId(crewId) {
-  const data = await apiRequest(`/api/cs/kyc/${encodeURIComponent(crewId)}`);
+export async function fetchPersonalKycByCrewId(crewId, scope) {
+  const qs = scope ? `?scope=${encodeURIComponent(scope)}` : '';
+  const data = await apiRequest(`/api/cs/kyc/${encodeURIComponent(crewId)}${qs}`);
   return { ...data.record, ...(data.record.personalKyc || {}), personalStatus: data.record.personalStatus };
 }
 
-export async function fetchBankKycByCrewId(crewId) {
-  const data = await apiRequest(`/api/cs/kyc/${encodeURIComponent(crewId)}`);
+export async function fetchBankKycByCrewId(crewId, scope) {
+  const qs = scope ? `?scope=${encodeURIComponent(scope)}` : '';
+  const data = await apiRequest(`/api/cs/kyc/${encodeURIComponent(crewId)}${qs}`);
   return { ...data.record, ...(data.record.bankKyc || {}), bankStatus: data.record.bankStatus };
 }
 
-export async function fetchVehicleKycByCrewId(crewId) {
-  const data = await apiRequest(`/api/cs/kyc/${encodeURIComponent(crewId)}`);
+export async function fetchVehicleKycByCrewId(crewId, scope) {
+  const qs = scope ? `?scope=${encodeURIComponent(scope)}` : '';
+  const data = await apiRequest(`/api/cs/kyc/${encodeURIComponent(crewId)}${qs}`);
   return { ...data.record, ...(data.record.vehicleKyc || {}), vehicleStatus: data.record.vehicleStatus };
+}
+
+export async function getBlockedCrew(params = {}) {
+  const qs = new URLSearchParams(params).toString();
+  const data = await apiRequest(`/api/cs/blocked${qs ? `?${qs}` : ''}`);
+  return data.items || [];
 }
 
 export async function updateKycStatusByCrewId(
@@ -138,8 +158,9 @@ export async function toggleCrewStatus(crewId, payload = {}) {
   return data.crew;
 }
 
-export async function fetchVehiclesByCrewId(crewId) {
-  const data = await apiRequest(`/api/cs/crew/${encodeURIComponent(crewId)}/vehicles`);
+export async function fetchVehiclesByCrewId(crewId, scope) {
+  const qs = scope ? `?scope=${encodeURIComponent(scope)}` : '';
+  const data = await apiRequest(`/api/cs/crew/${encodeURIComponent(crewId)}/vehicles${qs}`);
   return data.vehicles || [];
 }
 

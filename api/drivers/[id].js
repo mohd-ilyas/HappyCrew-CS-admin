@@ -1,11 +1,15 @@
 import prisma from '../_lib/prisma.js';
 import { setCors, sendError } from '../_lib/cors.js';
+import { requireAdmin } from '../_lib/auth.js';
 import { DRIVER_FULL_INCLUDE, findDriverByIdOrCrewId } from '../_lib/driverLookup.js';
 import { mapDriverToKycRecord } from '../_lib/mappers.js';
 import { getReviewByDriverId } from '../_lib/reviewStore.js';
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
+
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
 
   const { id } = req.query || {};
   if (!id) return sendError(res, 400, 'Driver id or crewId is required');

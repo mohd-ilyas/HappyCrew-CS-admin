@@ -1,23 +1,62 @@
 import { useState } from 'react';
 import { ShieldCheck, ArrowUpRight } from 'lucide-react';
+import { supabase } from '../lib/supabase';
 
 export default function LoginPage({ onLogin }) {
-  const [username, setUsername] = useState('CS ADMIN');
-  const [password, setPassword] = useState('happyride-cs');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
-    const trimmedUser = username.trim();
-    if (!trimmedUser || !password.trim()) {
-      setError('USERNAME / CS ID AND PASSWORD ARE REQUIRED.');
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      setError('ADMIN EMAIL AND PASSWORD ARE REQUIRED.');
       return;
     }
+    if (!supabase) {
+      setError('SUPABASE AUTHENTICATION IS NOT CONFIGURED (MISSING VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY).');
+      return;
+    }
+
     setError('');
-    onLogin({
-      username: trimmedUser.toUpperCase(),
-      loggedInAt: new Date().toISOString(),
-    });
+    setLoading(true);
+    try {
+      const { data, error: authError } = await supabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
+      });
+      if (authError || !data?.user || !data?.session) {
+        setError((authError?.message || 'INVALID CREDENTIALS.').toUpperCase());
+        return;
+      }
+
+      const role =
+        data.user.app_metadata?.role ||
+        data.user.user_metadata?.role ||
+        null;
+      if (role !== 'admin') {
+        await supabase.auth.signOut();
+        setError('THIS ACCOUNT DOES NOT HAVE CS ADMINISTRATOR PRIVILEGES.');
+        return;
+      }
+
+      onLogin({
+        id: data.user.id,
+        email: data.user.email || trimmedEmail,
+        username: (
+          data.user.user_metadata?.full_name ||
+          data.user.email ||
+          trimmedEmail
+        ).toUpperCase(),
+        loggedInAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      setError((err?.message || 'AUTHENTICATION FAILED.').toUpperCase());
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -71,16 +110,16 @@ export default function LoginPage({ onLogin }) {
                 htmlFor="cs-username"
                 className="block text-[10px] font-bold uppercase mb-1"
               >
-                Username / CS ID
+                Admin Email
               </label>
               <input
                 id="cs-username"
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="CS ADMIN"
-                className="w-full border border-black px-3 py-2 text-xs uppercase bg-white focus:outline-none focus:bg-neutral-50"
-                autoComplete="username"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@happycrew.in"
+                className="w-full border border-black px-3 py-2 text-xs bg-white focus:outline-none focus:bg-neutral-50"
+                autoComplete="email"
               />
             </div>
 
@@ -104,9 +143,10 @@ export default function LoginPage({ onLogin }) {
 
             <button
               type="submit"
-              className="w-full flex items-center justify-center gap-2 bg-black text-white border border-black py-2.5 text-xs font-bold uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-neutral-800 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-colors cursor-pointer"
+              disabled={loading}
+              className="w-full flex items-center justify-center gap-2 bg-black text-white border border-black py-2.5 text-xs font-bold uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-neutral-800 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-colors cursor-pointer disabled:opacity-50"
             >
-              <span>Sign In</span>
+              <span>{loading ? 'Signing In...' : 'Sign In'}</span>
               <ArrowUpRight size={14} />
             </button>
           </form>

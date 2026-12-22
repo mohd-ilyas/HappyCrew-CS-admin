@@ -46,7 +46,7 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
     setLoadingKyc(true);
     setPersonalModal({ crewId: crew.crewId, fullName: crew.fullName, mobile: crew.number });
     try {
-      const details = await fetchPersonalKycByCrewId(crew.crewId);
+      const details = await fetchPersonalKycByCrewId(crew.crewId, 'approved');
       setPersonalModal((prev) => (prev ? details : null));
     } finally {
       setLoadingKyc(false);
@@ -58,7 +58,7 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
     setLoadingKyc(true);
     setBankModal({ crewId: crew.crewId, fullName: crew.fullName });
     try {
-      const details = await fetchBankKycByCrewId(crew.crewId);
+      const details = await fetchBankKycByCrewId(crew.crewId, 'approved');
       setBankModal((prev) => (prev ? details : null));
     } finally {
       setLoadingKyc(false);
@@ -69,11 +69,8 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
     setLoadingVehicles(true);
     setCrewVehiclesModal({ crew, vehicles: [] });
     try {
-      const vehicles = await fetchVehiclesByCrewId(crew.crewId);
-      const approvedOrBlocked = (vehicles || []).filter(
-        (v) => v.status === 'APPROVED' || v.status === 'BLOCKED'
-      );
-      setCrewVehiclesModal((prev) => (prev ? { crew, vehicles: approvedOrBlocked } : null));
+      const vehicles = await fetchVehiclesByCrewId(crew.crewId, 'approved');
+      setCrewVehiclesModal((prev) => (prev ? { crew, vehicles: vehicles || [] } : null));
     } finally {
       setLoadingVehicles(false);
     }

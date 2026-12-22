@@ -1,5 +1,6 @@
 import prisma from '../_lib/prisma.js';
 import { setCors, sendError } from '../_lib/cors.js';
+import { requireAdmin } from '../_lib/auth.js';
 import { DRIVER_FULL_INCLUDE } from '../_lib/driverLookup.js';
 
 export default async function handler(req, res) {
@@ -8,6 +9,9 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') {
     return sendError(res, 405, 'Method not allowed');
   }
+
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
 
   try {
     const { status, search, serviceOption, serviceTier, limit } = req.query || {};

@@ -1,11 +1,19 @@
 import prisma from '../../_lib/prisma.js';
 import { setCors, sendError } from '../../_lib/cors.js';
+import { requireAdmin } from '../../_lib/auth.js';
 import { DRIVER_FULL_INCLUDE, findDriverByIdOrCrewId } from '../../_lib/driverLookup.js';
-import { mapDriverToKycRecord, resolveDocUrlsMap } from '../../_lib/mappers.js';
+import {
+  mapDriverToApprovedCrewRecord,
+  mapDriverToKycRecord,
+  resolveDocUrlsMap,
+} from '../../_lib/mappers.js';
 import { appendAuditLog, getReviewByDriverId, saveReview } from '../../_lib/reviewStore.js';
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
+
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
 
   const { crewId } = req.query || {};
   if (!crewId) return sendError(res, 400, 'crewId is required');
@@ -19,9 +27,21 @@ export default async function handler(req, res) {
         resolveDocUrlsMap(driver.documents || []),
         getReviewByDriverId(driver.id),
       ]);
+      const fullRecord = mapDriverToKycRecord({ ...driver, ...review }, signedUrlMap);
+      if (req.query?.scope === 'approved') {
+        const approvedRecord = mapDriverToApprovedCrewRecord(fullRecord);
+        if (!approvedRecord) {
+          return res.status(404).json({
+            ok: false,
+            code: 'PERSONAL_KYC_NOT_APPROVED',
+            error: 'Crew Data is only available after Personal KYC is approved.',
+          });
+        }
+        return res.status(200).json({ ok: true, record: approvedRecord });
+      }
       return res.status(200).json({
         ok: true,
-        record: mapDriverToKycRecord({ ...driver, ...review }, signedUrlMap),
+        record: fullRecord,
       });
     }
 
@@ -29,6 +49,25 @@ export default async function handler(req, res) {
       const { section, status, reason = '', vehicleId } = req.body || {};
       const isApproved = status === 'APPROVED';
       const isRejected = status === 'REJECTED';
+
+      const prevReview = await getReviewByDriverId(driver.id);
+      const existingDetails = { ...(prevReview.rejectionDetails || {}) };
+
+      if (existingDetails.blocked) {
+        return res.status(403).json({
+          ok: false,
+          code: 'ACCOUNT_BLOCKED',
+          error: 'Account is blocked. Unblock before reviewing KYC.',
+        });
+      }
+
+      if ((section === 'bank' || section === 'vehicle') && !driver.kyc?.verified) {
+        return res.status(409).json({
+          ok: false,
+          code: 'PERSONAL_KYC_REQUIRED',
+          error: 'First approve Personal KYC to proceed with Bank KYC or Vehicle KYC review.',
+        });
+      }
 
       await Promise.all([
         (section === 'personal' || (!section && isRejected)) && driver.kyc
@@ -95,9 +134,6 @@ export default async function handler(req, res) {
         where: { id: driver.id },
         include: DRIVER_FULL_INCLUDE,
       });
-
-      const prevReview = await getReviewByDriverId(driver.id);
-      const existingDetails = { ...(prevReview.rejectionDetails || {}) };
       const sectionKey = section || 'overall';
       const reviewedAtIso = new Date().toISOString();
 
@@ -149,6 +185,14 @@ export default async function handler(req, res) {
         .map(([k, val]) => `${k.toUpperCase()}: ${val}`)
         .join(' | ');
 
+      const canGoOnlineAfter =
+        !existingDetails.blocked &&
+        Boolean(refreshed.kyc?.verified) &&
+        Boolean(refreshed.bank?.locked) &&
+        (refreshed.vehicles || []).some(
+          (v) => (existingDetails.vehicles || {})[v.id]?.status === 'APPROVED'
+        );
+
       await Promise.all([
         saveReview(driver.id, combinedReason, existingDetails),
         appendAuditLog({
@@ -157,7 +201,7 @@ export default async function handler(req, res) {
           fullName: driver.fullName,
           section: sectionKey,
           action: status || (isApproved ? 'APPROVED' : 'REJECTED'),
-          reason: isRejected ? reason : '',
+          reason: `[${admin.email || admin.id}] ${isRejected ? reason : ''}`.trim(),
         }),
       ]);
 
@@ -165,7 +209,7 @@ export default async function handler(req, res) {
         where: { id: driver.id },
         data: {
           onboardingStatus: nextOnboarding,
-          ...(isRejected ? { isOnline: false } : {}),
+          ...(!canGoOnlineAfter ? { isOnline: false } : {}),
         },
         include: DRIVER_FULL_INCLUDE,
       });
