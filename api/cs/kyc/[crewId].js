@@ -30,11 +30,32 @@ export default async function handler(req, res) {
       const isApproved = status === 'APPROVED';
       const isRejected = status === 'REJECTED';
 
+      const prevReview = await getReviewByDriverId(driver.id);
+      if (prevReview.rejectionDetails?.blocked) {
+        return sendError(
+          res,
+          403,
+          'Cannot approve or reject KYC while the account is blocked. Unblock the account first.'
+        );
+      }
+
+      if ((section === 'bank' || section === 'vehicle') && !driver.kyc?.verified) {
+        return sendError(
+          res,
+          400,
+          'Personal KYC needs to be approved before approving or rejecting Bank KYC or Vehicle KYC.'
+        );
+      }
+
       await Promise.all([
         (section === 'personal' || (!section && isRejected)) && driver.kyc
           ? prisma.driverKyc.update({
               where: { driverId: driver.id },
-              data: { verified: isApproved },
+              data: {
+                verified: isApproved,
+                kycStatus: isApproved ? 'approved' : 'rejected',
+                rejectionReason: isRejected ? reason || null : null,
+              },
             })
           : Promise.resolve(),
         (section === 'personal' || (!section && isRejected)) && driver.kyc
@@ -61,7 +82,11 @@ export default async function handler(req, res) {
         (section === 'bank' || (!section && isRejected)) && driver.bank
           ? prisma.driverBankDetails.update({
               where: { driverId: driver.id },
-              data: { locked: isApproved },
+              data: {
+                locked: isApproved,
+                kycStatus: isApproved ? 'approved' : 'rejected',
+                rejectionReason: isRejected ? reason || null : null,
+              },
             })
           : Promise.resolve(),
         section === 'vehicle'
@@ -96,7 +121,6 @@ export default async function handler(req, res) {
         include: DRIVER_FULL_INCLUDE,
       });
 
-      const prevReview = await getReviewByDriverId(driver.id);
       const existingDetails = { ...(prevReview.rejectionDetails || {}) };
       const sectionKey = section || 'overall';
       const reviewedAtIso = new Date().toISOString();

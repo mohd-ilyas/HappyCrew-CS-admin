@@ -314,7 +314,7 @@ export default function App() {
 
               {activeTab === 'kyc-tracker' && (
                 <KycTrackerPage
-                  records={pendingKyc}
+                  records={kycRecords}
                   setRecords={setKycRecords}
                   onMutationStart={() => {
                     suppressSyncUntilRef.current = Date.now() + 8000;
@@ -324,7 +324,9 @@ export default function App() {
                   }}
                   onAddHistoryLog={(entry) => setKycHistory((prev) => [entry, ...prev])}
                   onSectionUpdated={(record, section, status, nextVehicles) => {
-                    if (section === 'bank') {
+                    if (section === 'personal' && status !== 'APPROVED') {
+                      setCrewList((prev) => prev.filter((c) => c.crewId !== record.crewId));
+                    } else if (section === 'bank') {
                       setCrewList((prev) =>
                         prev.map((c) =>
                           c.crewId === record.crewId ? { ...c, bankStatus: status } : c
@@ -351,6 +353,9 @@ export default function App() {
                     }
                   }}
                   onPersonalApproved={(record) => {
+                    const approvedVehiclesCount = Array.isArray(record.vehicles)
+                      ? record.vehicles.filter((v) => v.status === 'APPROVED').length
+                      : 0;
                     setCrewList((prev) => {
                       if (prev.some((c) => c.crewId === record.crewId)) return prev;
                       return [
@@ -360,13 +365,11 @@ export default function App() {
                           joinedOn: record.reviewedAt || '—',
                           fullName: record.fullName,
                           number: record.mobile,
-                          noOfVehicles:
-                            record.vehicleStatus === 'APPROVED'
-                              ? (record.vehicles || []).length
-                              : 0,
-                          vehicleStatus: record.vehicleStatus || null,
+                          noOfVehicles: approvedVehiclesCount,
+                          vehicleStatus:
+                            approvedVehiclesCount > 0 ? 'APPROVED' : record.vehicleStatus || null,
                           vehiclesKyc:
-                            record.vehicleStatus === 'APPROVED' ? 'VERIFIED' : 'PENDING',
+                            approvedVehiclesCount > 0 ? 'VERIFIED' : record.vehicleStatus || 'PENDING',
                           bankStatus: record.bankStatus || null,
                           referredBy: record.referralCode || 'DIRECT',
                           referredTo: '—',

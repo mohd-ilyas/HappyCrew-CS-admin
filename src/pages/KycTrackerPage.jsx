@@ -21,6 +21,7 @@ export default function KycTrackerPage({
   const [reason, setReason] = useState('');
   const [loadingModal, setLoadingModal] = useState(false);
   const [modalError, setModalError] = useState('');
+  const [statusFilter, setStatusFilter] = useState('PENDING');
 
   const updateRecord = (crewId, updated) => {
     setRecords((prev) =>
@@ -52,6 +53,15 @@ export default function KycTrackerPage({
   };
 
   const handleApprove = async (record, section) => {
+    if (record.isBlocked || record.accountStatus === 'BLOCKED') {
+      setModalError('Account is blocked. Unblock the account before approving or rejecting KYC.');
+      return;
+    }
+    if ((section === 'bank' || section === 'vehicle') && record.personalStatus !== 'APPROVED') {
+      setModalError('Personal KYC needs to be approved to approve or reject Bank KYC or Vehicle KYC.');
+      return;
+    }
+
     const statusField =
       section === 'personal'
         ? 'personalStatus'
@@ -127,6 +137,14 @@ export default function KycTrackerPage({
   };
 
   const openReject = (record, section) => {
+    if (record.isBlocked || record.accountStatus === 'BLOCKED') {
+      setModalError('Account is blocked. Unblock the account before approving or rejecting KYC.');
+      return;
+    }
+    if ((section === 'bank' || section === 'vehicle') && record.personalStatus !== 'APPROVED') {
+      setModalError('Personal KYC needs to be approved to approve or reject Bank KYC or Vehicle KYC.');
+      return;
+    }
     setReason('');
     setRejectModal({ record, section });
   };
@@ -286,7 +304,17 @@ export default function KycTrackerPage({
     }
   };
 
-  const pendingRecords = records.filter((r) => {
+  const filteredRecords = records.filter((r) => {
+    if (statusFilter === 'BLOCKED') {
+      return Boolean(r.isBlocked || r.accountStatus === 'BLOCKED');
+    }
+    if (statusFilter === 'APPROVED') {
+      return r.personalStatus === 'APPROVED';
+    }
+    if (statusFilter === 'REJECTED') {
+      return r.personalStatus === 'REJECTED';
+    }
+    // Default: PENDING (any pending KYC section)
     const hasVehicles = Array.isArray(r.vehicles) && r.vehicles.length > 0;
     const effectiveVehicleStatus = hasVehicles ? r.vehicleStatus : null;
     return (
@@ -295,6 +323,13 @@ export default function KycTrackerPage({
       effectiveVehicleStatus === 'PENDING'
     );
   });
+
+  const emptyMessageByFilter = {
+    PENDING: 'All KYC requests have been reviewed.',
+    APPROVED: 'No approved personal KYC accounts found.',
+    REJECTED: 'No rejected personal KYC accounts found.',
+    BLOCKED: 'No blocked accounts found.',
+  };
 
   const statusBadge = (status) => {
     if (!status) {
@@ -322,11 +357,30 @@ export default function KycTrackerPage({
   return (
     <div>
       {/* Header Row */}
-      <div className="flex items-center justify-between border-b border-black pb-2 mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black pb-2 mb-3">
         <h2 className="text-lg font-black uppercase">03 KYC Tracker</h2>
-        <span className="border border-black px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
-          IN QUEUE: {String(pendingRecords.length).padStart(2, '0')}
-        </span>
+        <div className="flex items-center gap-2">
+          <label
+            htmlFor="kyc-tracker-status-filter"
+            className="font-mono text-[10px] font-bold uppercase"
+          >
+            FILTER:
+          </label>
+          <select
+            id="kyc-tracker-status-filter"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="border border-black bg-white px-2 py-0.5 font-mono text-[11px] font-bold uppercase cursor-pointer focus:outline-none"
+          >
+            <option value="PENDING">Pending</option>
+            <option value="APPROVED">Approved</option>
+            <option value="REJECTED">Rejected</option>
+            <option value="BLOCKED">Blocked</option>
+          </select>
+          <span className="border border-black px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
+            {statusFilter}: {String(filteredRecords.length).padStart(2, '0')}
+          </span>
+        </div>
       </div>
 
       {/* 8-Column Main Table (Personal → Bank → Vehicle) */}
@@ -345,14 +399,14 @@ export default function KycTrackerPage({
             </tr>
           </thead>
           <tbody>
-            {pendingRecords.length === 0 ? (
+            {filteredRecords.length === 0 ? (
               <tr>
                 <td colSpan={8} className="p-6 text-center text-neutral-500 uppercase">
-                  All KYC requests have been reviewed.
+                  {emptyMessageByFilter[statusFilter]}
                 </td>
               </tr>
             ) : (
-              pendingRecords.map((row, idx) => (
+              filteredRecords.map((row, idx) => (
                 <tr key={row.id} className={`border-t border-black ${idx % 2 ? 'bg-neutral-50' : ''}`}>
                   <td className="p-2.5 border-r border-black font-bold">{row.kycId}</td>
                   <td className="p-2.5 border-r border-black">{row.crewId}</td>
@@ -561,6 +615,7 @@ export default function KycTrackerPage({
 
               <ModalActionButtons
                 isApproved={personalModal.personalStatus === 'APPROVED'}
+                isBlocked={Boolean(personalModal.isBlocked || personalModal.accountStatus === 'BLOCKED')}
                 onApprove={() => handleApprove(personalModal, 'personal')}
                 onReject={() => openReject(personalModal, 'personal')}
               />
@@ -611,6 +666,8 @@ export default function KycTrackerPage({
 
               <ModalActionButtons
                 isApproved={bankModal.bankStatus === 'APPROVED'}
+                isBlocked={Boolean(bankModal.isBlocked || bankModal.accountStatus === 'BLOCKED')}
+                requiresPersonalApproval={bankModal.personalStatus !== 'APPROVED'}
                 onApprove={() => handleApprove(bankModal, 'bank')}
                 onReject={() => openReject(bankModal, 'bank')}
               />
@@ -771,6 +828,8 @@ export default function KycTrackerPage({
 
               <ModalActionButtons
                 isApproved={vehicleModal.vehicleStatus === 'APPROVED'}
+                isBlocked={Boolean(vehicleModal.isBlocked || vehicleModal.accountStatus === 'BLOCKED')}
+                requiresPersonalApproval={vehicleModal.personalStatus !== 'APPROVED'}
                 onApprove={() => handleApprove(vehicleModal, 'vehicle')}
                 onReject={() => openReject(vehicleModal, 'vehicle')}
               />
@@ -897,9 +956,27 @@ export default function KycTrackerPage({
   );
 }
 
-function ModalActionButtons({ isApproved, onApprove, onReject }) {
+function ModalActionButtons({
+  isApproved,
+  isBlocked = false,
+  requiresPersonalApproval = false,
+  onApprove,
+  onReject,
+}) {
+  const actionsDisabled = isApproved || isBlocked || requiresPersonalApproval;
+
   return (
     <div className="pt-3 border-t border-black space-y-2">
+      {isBlocked && (
+        <div className="p-2 text-center font-bold uppercase border border-black bg-neutral-200 text-[11px]">
+          Account is blocked. Unblock account to approve or reject KYC.
+        </div>
+      )}
+      {!isBlocked && requiresPersonalApproval && (
+        <div className="p-2 text-center font-bold uppercase border border-black bg-neutral-100 text-[11px]">
+          Personal KYC needs to be approved to approve or reject Bank KYC or Vehicle KYC.
+        </div>
+      )}
       {isApproved && (
         <div className="p-2 text-center font-bold uppercase border border-black bg-neutral-100 text-[11px]">
           Already Approved
@@ -908,7 +985,7 @@ function ModalActionButtons({ isApproved, onApprove, onReject }) {
       <div className="flex items-center gap-2">
         <button
           type="button"
-          disabled={isApproved}
+          disabled={actionsDisabled}
           onClick={onApprove}
           className="flex-1 bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         >
@@ -916,7 +993,7 @@ function ModalActionButtons({ isApproved, onApprove, onReject }) {
         </button>
         <button
           type="button"
-          disabled={isApproved}
+          disabled={actionsDisabled}
           onClick={onReject}
           className="flex-1 border border-black bg-white text-black py-2 font-bold uppercase hover:bg-neutral-100 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         >
