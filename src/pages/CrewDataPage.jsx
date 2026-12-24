@@ -382,35 +382,36 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
                   <CrewDocPreview onPreview={setPreviewImage} label="Left Side" src={selectedVehicle.leftSideUrl} />
                   <CrewDocPreview onPreview={setPreviewImage} label="Right Side" src={selectedVehicle.rightSideUrl} />
                   <CrewDocPreview onPreview={setPreviewImage} label="With Rider" src={selectedVehicle.frontViewWithRiderUrl} />
-                  <CrewDocPreview onPreview={setPreviewImage} label="Number Plate" src={selectedVehicle.numberPlateUrl} />
+                  <CrewDocPreview onPreview={setPreviewImage} label="Vehicle Number Plate [Either Front or Back]" src={selectedVehicle.numberPlateUrl} />
                 </div>
               </div>
 
-              {/* Insurance, PUCC & Permit */}
+              {selectedVehicle.vehicleFitnessCertUrl && (
+                <div className="border border-black p-3 space-y-2.5">
+                  <div className="text-[10px] font-bold uppercase">Vehicle Fitness Certificate</div>
+                  <CrewDocPreview
+                    onPreview={setPreviewImage}
+                    label="Vehicle Fitness Certificate"
+                    src={selectedVehicle.vehicleFitnessCertUrl}
+                  />
+                </div>
+              )}
+
+              {/* Insurance */}
               <div className="border border-black p-3 space-y-2.5">
-                <div className="grid grid-cols-3 gap-2.5">
-                  <CrewField label="Insurance Provider" value={selectedVehicle.insuranceProvider} />
-                  <CrewField label="Policy Number" value={selectedVehicle.insurancePolicyNumber} />
-                  <CrewField label="Insurance Expiry" value={selectedVehicle.insuranceExpiryDate} />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <CrewField label="Has Insurance" value={selectedVehicle.hasInsurance} />
+                  <CrewField label="Insurance Acknowledgement" value={selectedVehicle.insuranceAcknowledgement} />
                 </div>
-                <CrewDocPreview onPreview={setPreviewImage} label="Insurance Document" src={selectedVehicle.insuranceUrl} />
-
-                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-black/20">
-                  <CrewField label="PUCC Number" value={selectedVehicle.puccNumber} />
-                  <CrewField label="PUCC Expiry" value={selectedVehicle.puccExpiryDate} />
-                </div>
-                <CrewDocPreview onPreview={setPreviewImage} label="PUCC Certificate" src={selectedVehicle.puccUrl} />
-
-                {(selectedVehicle.permitNumber || selectedVehicle.permitName || selectedVehicle.permitUrl) && (
-                  <div className="space-y-2.5 pt-2 border-t border-black/20">
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <CrewField label="Permit Name" value={selectedVehicle.permitName} />
-                      <CrewField label="Permit Number" value={selectedVehicle.permitNumber} />
-                      <CrewField label="Issued By" value={selectedVehicle.permitIssuedBy} />
-                      <CrewField label="Permit Expiry" value={selectedVehicle.permitExpiryDate} />
+                {(selectedVehicle.insuranceProvider || selectedVehicle.insurancePolicyNumber || selectedVehicle.insuranceUrl) && (
+                  <>
+                    <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-black/20">
+                      <CrewField label="Insurance Provider" value={selectedVehicle.insuranceProvider} />
+                      <CrewField label="Policy Number" value={selectedVehicle.insurancePolicyNumber} />
+                      <CrewField label="Insurance Expiry" value={selectedVehicle.insuranceExpiryDate} />
                     </div>
-                    <CrewDocPreview onPreview={setPreviewImage} label="Permit Document" src={selectedVehicle.permitUrl} />
-                  </div>
+                    <CrewDocPreview onPreview={setPreviewImage} label="Insurance Document" src={selectedVehicle.insuranceUrl} />
+                  </>
                 )}
               </div>
 

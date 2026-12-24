@@ -108,6 +108,7 @@ export default async function handler(req, res) {
                   in: [
                     'vehicle_rc',
                     'fitness_certificate',
+                    'vehicle_fitness_certificate',
                     'insurance_document',
                     'pucc_document',
                     'permit_document',

@@ -593,6 +593,10 @@ export function mapVehicleToCrewVehicle(
     insurancePolicyNumber: vehicle.insurancePolicyNumber || '',
     policyNumber: vehicle.insurancePolicyNumber || '',
     insuranceExpiryDate: formatDate(vehicle.insuranceExpiryDate),
+    hasInsurance:
+      typeof vehicle.hasInsurance === 'boolean' ? (vehicle.hasInsurance ? 'YES' : 'NO') : '—',
+    insuranceAcknowledgement: vehicle.insuranceAcknowledgement ? 'CONFIRMED' : 'PENDING',
+    vehicleFitnessCertUrl: docsByField.vehicle_fitness_certificate || '',
     puccNumber: vehicle.puccNumber || '',
     puccExpiryDate: formatDate(vehicle.puccExpiryDate),
     permitName: vehicle.permitName || '',

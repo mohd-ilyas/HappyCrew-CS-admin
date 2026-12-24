@@ -779,7 +779,11 @@ export default function KycTrackerPage({
               <div className="border border-black p-3">
                 <div className="text-[10px] font-bold uppercase mb-2">Vehicle Photos</div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  <DocPreview onPreview={setPreviewImage} label="Profile Photo Live Image" src={vehicleModal.profilePhotoUrl} />
+                  <DocPreview
+                    onPreview={setPreviewImage}
+                    label="Vehicle Number Plate [Either Front or Back]"
+                    src={vehicleModal.numberPlateUrl || vehicleModal.profilePhotoUrl}
+                  />
                   <DocPreview onPreview={setPreviewImage} label="Front View" src={vehicleModal.frontViewUrl} />
                   <DocPreview onPreview={setPreviewImage} label="Back View" src={vehicleModal.backViewUrl} />
                   <DocPreview onPreview={setPreviewImage} label="Left Side" src={vehicleModal.leftSideUrl} />
@@ -788,43 +792,39 @@ export default function KycTrackerPage({
                 </div>
               </div>
 
+              {vehicleModal.vehicleFitnessCertUrl && (
+                <div className="border border-black p-3 space-y-2.5">
+                  <div className="text-[10px] font-bold uppercase">
+                    Vehicle Fitness Certificate (&gt;15 Years)
+                  </div>
+                  <DocPreview
+                    onPreview={setPreviewImage}
+                    label="Vehicle Fitness Certificate"
+                    src={vehicleModal.vehicleFitnessCertUrl}
+                  />
+                </div>
+              )}
+
               {/* Insurance Details */}
               <div className="border border-black p-3 space-y-2.5">
                 <div className="text-[10px] font-bold uppercase">Insurance Details</div>
                 <div className="grid grid-cols-2 gap-2.5">
-                  <Field label="Provider Name" value={vehicleModal.insuranceProvider} />
-                  <Field label="Policy Number" value={vehicleModal.policyNumber} />
+                  <Field label="Has Insurance" value={vehicleModal.hasInsurance} />
+                  <Field
+                    label="Insurance Responsibility Acknowledgement"
+                    value={vehicleModal.insuranceAcknowledgement}
+                  />
                 </div>
-                <DocPreview onPreview={setPreviewImage} label="Insurance Document Upload" src={vehicleModal.insuranceDocUrl} />
+                {(vehicleModal.insuranceProvider || vehicleModal.policyNumber || vehicleModal.insuranceDocUrl) && (
+                  <>
+                    <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-black/20">
+                      <Field label="Provider Name" value={vehicleModal.insuranceProvider} />
+                      <Field label="Policy Number" value={vehicleModal.policyNumber} />
+                    </div>
+                    <DocPreview onPreview={setPreviewImage} label="Insurance Document Upload" src={vehicleModal.insuranceDocUrl} />
+                  </>
+                )}
               </div>
-
-              {/* PUCC Details */}
-              <div className="border border-black p-3 space-y-2.5">
-                <div className="text-[10px] font-bold uppercase">PUCC Details</div>
-                <div className="grid grid-cols-3 gap-2.5">
-                  <Field label="PUCC Number" value={vehicleModal.puccNumber} />
-                  <Field label="Issue Date" value={vehicleModal.puccIssueDate} />
-                  <Field label="Expiry Date" value={vehicleModal.puccExpiryDate} />
-                </div>
-                <DocPreview onPreview={setPreviewImage} label="Upload Certificate" src={vehicleModal.puccCertUrl} />
-              </div>
-
-              {/* Permit Details (Auto & Car) */}
-              {(vehicleModal.permitNumber || vehicleModal.permitName || vehicleModal.permitDocUrl) && (
-                <div className="border border-black p-3 space-y-2.5">
-                  <div className="text-[10px] font-bold uppercase">Permit Details</div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <Field label="Permit Name" value={vehicleModal.permitName} />
-                    <Field label="Permit Number" value={vehicleModal.permitNumber} />
-                  </div>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <Field label="Issued by" value={vehicleModal.permitIssuedBy} />
-                    <Field label="Category" value={vehicleModal.permitCategory} />
-                    <Field label="Expiry Date" value={vehicleModal.permitExpiryDate} />
-                  </div>
-                  <DocPreview onPreview={setPreviewImage} label="Upload Permit" src={vehicleModal.permitDocUrl} />
-                </div>
-              )}
 
               <ModalActionButtons
                 isApproved={vehicleModal.vehicleStatus === 'APPROVED'}
