@@ -177,3 +177,15 @@ export async function toggleTravelStatus(travelId) {
   });
   return data.travel;
 }
+
+// ============================================================================
+// 5. DELETED VEHICLES (10 Deleted Vehicles)
+// ============================================================================
+export async function getDeletedVehicles() {
+  try {
+    const data = await apiRequest('/api/cs/deleted-vehicles');
+    return data.records || [];
+  } catch {
+    return [];
+  }
+}

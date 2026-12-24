@@ -17,7 +17,7 @@ export default function Sidebar({
     <aside className="w-56 shrink-0 border-r-2 border-black flex flex-col bg-white">
       <div className="flex items-center justify-between px-3 py-2 border-b border-black font-mono text-[10px] font-bold uppercase tracking-wider bg-neutral-100">
         <span>NAVIGATION INDEX</span>
-        <span>00–09</span>
+        <span>00–10</span>
       </div>
 
       <nav className="flex-1">

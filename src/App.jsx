@@ -9,6 +9,7 @@ import KycTrackerPage from './pages/KycTrackerPage';
 import KycHistoryPage from './pages/KycHistoryPage';
 import CrewDataPage from './pages/CrewDataPage';
 import TravelsPage from './pages/TravelsPage';
+import DeletedVehiclesPage from './pages/DeletedVehiclesPage';
 import PlaceholderPage from './pages/PlaceholderPage';
 import { SESSION_STORAGE_KEY } from './data/csMockData';
 import { subscribeToDriverRealtime } from './lib/realtime';
@@ -16,6 +17,7 @@ import {
   closeTicket,
   createTravel,
   getCrew,
+  getDeletedVehicles,
   getKycHistory,
   getKycQueue,
   getTickets,
@@ -66,6 +68,7 @@ export default function App() {
   const [kycHistory, setKycHistory] = useState([]);
   const [crewList, setCrewList] = useState([]);
   const [travelsList, setTravelsList] = useState([]);
+  const [deletedVehicles, setDeletedVehicles] = useState([]);
   const suppressSyncUntilRef = useRef(0);
 
   useEffect(() => {
@@ -75,19 +78,24 @@ export default function App() {
     async function loadDashboardData() {
       setLoading(true);
       try {
-        const [ticketsRes, kycRes, kycHistoryRes, crewRes, travelsRes] = await Promise.allSettled([
-          getTickets(),
-          getKycQueue(),
-          getKycHistory(),
-          getCrew(),
-          getTravels(),
-        ]);
+        const [ticketsRes, kycRes, kycHistoryRes, crewRes, travelsRes, deletedVehiclesRes] =
+          await Promise.allSettled([
+            getTickets(),
+            getKycQueue(),
+            getKycHistory(),
+            getCrew(),
+            getTravels(),
+            getDeletedVehicles(),
+          ]);
         if (!cancelled) {
           setTickets(ticketsRes.status === 'fulfilled' ? ticketsRes.value : []);
           setKycRecords(kycRes.status === 'fulfilled' ? kycRes.value : []);
           setKycHistory(kycHistoryRes.status === 'fulfilled' ? kycHistoryRes.value : []);
           setCrewList(crewRes.status === 'fulfilled' ? crewRes.value : []);
           setTravelsList(travelsRes.status === 'fulfilled' ? travelsRes.value : []);
+          setDeletedVehicles(
+            deletedVehiclesRes.status === 'fulfilled' ? deletedVehiclesRes.value : []
+          );
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -99,15 +107,17 @@ export default function App() {
     const unsubscribe = subscribeToDriverRealtime(async () => {
       if (Date.now() < suppressSyncUntilRef.current) return;
       try {
-        const [kycData, historyData, crewData] = await Promise.all([
+        const [kycData, historyData, crewData, deletedData] = await Promise.all([
           getKycQueue(),
           getKycHistory(),
           getCrew(),
+          getDeletedVehicles(),
         ]);
         if (!cancelled && Date.now() >= suppressSyncUntilRef.current) {
           setKycRecords(kycData);
           setKycHistory(historyData);
           setCrewList(crewData);
+          setDeletedVehicles(deletedData);
         }
       } catch {
         // ignore transient realtime sync errors
@@ -123,12 +133,18 @@ export default function App() {
   // Refresh relevant tab data immediately on tab switch without requiring manual page reload
   useEffect(() => {
     if (!session) return;
-    if (activeTab === 'kyc-tracker' || activeTab === 'kyc-history' || activeTab === 'crew-data') {
-      Promise.allSettled([getKycQueue(), getKycHistory(), getCrew()]).then(
-        ([kycRes, histRes, crewRes]) => {
+    if (
+      activeTab === 'kyc-tracker' ||
+      activeTab === 'kyc-history' ||
+      activeTab === 'crew-data' ||
+      activeTab === 'deleted-vehicles'
+    ) {
+      Promise.allSettled([getKycQueue(), getKycHistory(), getCrew(), getDeletedVehicles()]).then(
+        ([kycRes, histRes, crewRes, deletedRes]) => {
           if (kycRes.status === 'fulfilled') setKycRecords(kycRes.value);
           if (histRes.status === 'fulfilled') setKycHistory(histRes.value);
           if (crewRes.status === 'fulfilled') setCrewList(crewRes.value);
+          if (deletedRes.status === 'fulfilled') setDeletedVehicles(deletedRes.value);
         }
       );
     }
@@ -400,6 +416,10 @@ export default function App() {
                   onCreateTravel={handleCreateTravel}
                   onToggleStatus={handleToggleTravelStatus}
                 />
+              )}
+
+              {activeTab === 'deleted-vehicles' && (
+                <DeletedVehiclesPage records={deletedVehicles} />
               )}
 
               {PLACEHOLDER_META[activeTab] && (

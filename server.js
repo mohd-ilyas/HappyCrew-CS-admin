@@ -9,6 +9,7 @@ import kycByCrewIdHandler from './api/cs/kyc/[crewId].js';
 import crewIndexHandler from './api/cs/crew/index.js';
 import crewStatusHandler from './api/cs/crew/[crewId]/status.js';
 import crewVehiclesHandler from './api/cs/crew/[crewId]/vehicles.js';
+import deletedVehiclesHandler from './api/cs/deleted-vehicles.js';
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -47,6 +48,7 @@ app.all('/api/cs/kyc/:crewId', adapt(kycByCrewIdHandler));
 app.all('/api/cs/crew', adapt(crewIndexHandler));
 app.all('/api/cs/crew/:crewId/status', adapt(crewStatusHandler));
 app.all('/api/cs/crew/:crewId/vehicles', adapt(crewVehiclesHandler));
+app.all('/api/cs/deleted-vehicles', adapt(deletedVehiclesHandler));
 
 app.get('/api/cs/tickets', (_req, res) => res.json({ ok: true, tickets: [] }));
 app.get('/api/cs/travels', (_req, res) => res.json({ ok: true, travels: [] }));
