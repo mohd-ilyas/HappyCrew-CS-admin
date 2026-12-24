@@ -13,6 +13,12 @@ enum Gender {
   female
 }
 
+enum KycSectionStatus {
+  pending
+  approved
+  rejected
+}
+
 enum OnboardingStatus {
   draft
   pending_verification
@@ -95,14 +101,16 @@ model DriverProfile {
 }
 
 model DriverKyc {
-  id                   String   @id @default(uuid()) @db.Uuid
-  driverId             String   @unique @map("driver_id") @db.Uuid
-  aadhaarNumber        String   @map("aadhaar_number")
-  panNumber            String   @map("pan_number")
-  drivingLicenseNumber String   @map("driving_license_number")
-  verified             Boolean  @default(false)
-  createdAt            DateTime @default(now()) @map("created_at")
-  updatedAt            DateTime @updatedAt @map("updated_at")
+  id                   String           @id @default(uuid()) @db.Uuid
+  driverId             String           @unique @map("driver_id") @db.Uuid
+  aadhaarNumber        String           @map("aadhaar_number")
+  panNumber            String           @map("pan_number")
+  drivingLicenseNumber String           @map("driving_license_number")
+  verified             Boolean          @default(false)
+  kycStatus            KycSectionStatus @default(pending) @map("kyc_status")
+  rejectionReason      String?          @map("rejection_reason")
+  createdAt            DateTime         @default(now()) @map("created_at")
+  updatedAt            DateTime         @updatedAt @map("updated_at")
 
   driver DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
 
@@ -110,17 +118,19 @@ model DriverKyc {
 }
 
 model DriverBankDetails {
-  id                String   @id @default(uuid()) @db.Uuid
-  driverId          String   @unique @map("driver_id") @db.Uuid
-  upiId             String?  @map("upi_id")
-  accountHolderName String   @map("account_holder_name")
-  accountNumber     String   @map("account_number")
-  ifscCode          String   @map("ifsc_code")
-  bankName          String   @map("bank_name")
-  branchName        String?  @map("branch_name")
-  locked            Boolean  @default(false)
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
+  id                String           @id @default(uuid()) @db.Uuid
+  driverId          String           @unique @map("driver_id") @db.Uuid
+  upiId             String?          @map("upi_id")
+  accountHolderName String           @map("account_holder_name")
+  accountNumber     String           @map("account_number")
+  ifscCode          String           @map("ifsc_code")
+  bankName          String           @map("bank_name")
+  branchName        String?          @map("branch_name")
+  locked            Boolean          @default(false)
+  kycStatus         KycSectionStatus @default(pending) @map("kyc_status")
+  rejectionReason   String?          @map("rejection_reason")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
 
   driver DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
 
@@ -167,8 +177,10 @@ model DriverVehicle {
   rentalManagerName      String?         @map("rental_manager_name")
   rentalAgencyNumber     String?         @map("rental_agency_number")
   rentalAgencyAddress    String?         @map("rental_agency_address")
-  agreementExpiryDate    DateTime?       @map("agreement_expiry_date") @db.Date
-  createdAt              DateTime        @default(now()) @map("created_at")
+  agreementExpiryDate    DateTime?        @map("agreement_expiry_date") @db.Date
+  kycStatus              KycSectionStatus @default(pending) @map("kyc_status")
+  rejectionReason        String?          @map("rejection_reason")
+  createdAt              DateTime         @default(now()) @map("created_at")
   updatedAt              DateTime        @updatedAt @map("updated_at")
 
   driver DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)

@@ -201,26 +201,31 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
     bankReviewedAtMs > 0 && bankUpdatedAtMs > bankReviewedAtMs + RESUBMIT_GRACE_MS;
 
   // Null means not submitted yet; only submitted sections can be PENDING / APPROVED / REJECTED
-  // When driver resubmits (updatedAt > reviewedAt or onboardingStatus -> pending_verification), unverified sections become PENDING again
+  // Check explicit DB verified/kycStatus first so clock skew after approval never forces PENDING
   const personalStatus = !driver.kyc
     ? null
-    : personalResubmitted
-      ? 'PENDING'
-      : driver.kyc.verified
-        ? 'APPROVED'
-        : isRejectedState && (rejDetails.personal || (!rejDetails.bank && !rejDetails.vehicle))
-          ? 'REJECTED'
-          : 'PENDING';
+    : driver.kyc.verified || driver.kyc.kycStatus === 'approved'
+      ? 'APPROVED'
+      : driver.kyc.kycStatus === 'rejected'
+        ? 'REJECTED'
+        : personalResubmitted
+          ? 'PENDING'
+          : isRejectedState && (rejDetails.personal || (!rejDetails.bank && !rejDetails.vehicle))
+            ? 'REJECTED'
+            : 'PENDING';
 
   const bankStatus = !driver.bank
     ? null
-    : bankResubmitted
-      ? 'PENDING'
-      : driver.bank.locked
-        ? 'APPROVED'
-        : isRejectedState && (rejDetails.bank || (!rejDetails.personal && !rejDetails.vehicle))
-          ? 'REJECTED'
-          : 'PENDING';
+    : driver.bank.kycStatus === 'approved' ||
+        (driver.bank.locked && driver.bank.kycStatus !== 'pending')
+      ? 'APPROVED'
+      : driver.bank.kycStatus === 'rejected'
+        ? 'REJECTED'
+        : bankResubmitted
+          ? 'PENDING'
+          : isRejectedState && (rejDetails.bank || (!rejDetails.personal && !rejDetails.vehicle))
+            ? 'REJECTED'
+            : 'PENDING';
 
   const rcVerified = Boolean(docsByField.vehicle_rc?.verified);
   const vehicleReviews = rejDetails.vehicles || {};
@@ -234,7 +239,11 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
     const vResubmitted = vReviewedAtMs > 0 && vUpdatedAtMs > vReviewedAtMs + RESUBMIT_GRACE_MS;
 
     let vStatus = 'PENDING';
-    if (vResubmitted) {
+    if (v.kycStatus === 'approved') {
+      vStatus = 'APPROVED';
+    } else if (v.kycStatus === 'rejected') {
+      vStatus = 'REJECTED';
+    } else if (vResubmitted) {
       vStatus = 'PENDING';
     } else if (rev?.status) {
       if (rev.status === 'REJECTED' && driver.onboardingStatus === 'pending_verification') {
@@ -253,7 +262,10 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
 
     return mapVehicleToCrewVehicle(v, driver.documents || [], signedUrlMap, idx, {
       status: vStatus,
-      reason: vStatus === 'REJECTED' || vStatus === 'BLOCKED' ? rev?.reason || '' : '',
+      reason:
+        vStatus === 'REJECTED' || vStatus === 'BLOCKED'
+          ? v.rejectionReason || rev?.reason || ''
+          : '',
     });
   });
 

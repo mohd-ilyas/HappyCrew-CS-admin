@@ -47,6 +47,8 @@ export default async function handler(req, res) {
         );
       }
 
+      const targetVehicleId = vehicleId || driver.vehicles?.[0]?.id;
+
       await Promise.all([
         (section === 'personal' || (!section && isRejected)) && driver.kyc
           ? prisma.driverKyc.update({
@@ -84,6 +86,15 @@ export default async function handler(req, res) {
               where: { driverId: driver.id },
               data: {
                 locked: isApproved,
+                kycStatus: isApproved ? 'approved' : 'rejected',
+                rejectionReason: isRejected ? reason || null : null,
+              },
+            })
+          : Promise.resolve(),
+        section === 'vehicle' && targetVehicleId
+          ? prisma.driverVehicle.update({
+              where: { id: targetVehicleId },
+              data: {
                 kycStatus: isApproved ? 'approved' : 'rejected',
                 rejectionReason: isRejected ? reason || null : null,
               },
@@ -130,7 +141,6 @@ export default async function handler(req, res) {
       } else if (section === 'bank') {
         existingDetails.bankReviewedAt = reviewedAtIso;
       } else if (section === 'vehicle') {
-        const targetVehicleId = vehicleId || refreshed.vehicles?.[0]?.id;
         if (targetVehicleId) {
           const vehicleReviews = { ...(existingDetails.vehicles || {}) };
           vehicleReviews[targetVehicleId] = {
@@ -145,6 +155,7 @@ export default async function handler(req, res) {
         existingDetails[sectionKey] = reason;
       } else if (isApproved) {
         delete existingDetails[sectionKey];
+        delete existingDetails.overall;
       }
 
       let nextOnboarding = refreshed.onboardingStatus;
@@ -159,7 +170,8 @@ export default async function handler(req, res) {
         const allVehiclesApproved =
           (refreshed.vehicles || []).length === 0 ||
           (refreshed.vehicles || []).every(
-            (v) => vehicleReviews[v.id]?.status === 'APPROVED'
+            (v) =>
+              v.kycStatus === 'approved' || vehicleReviews[v.id]?.status === 'APPROVED'
           );
         if (kycDone && bankDone && allVehiclesApproved && isApproved) {
           nextOnboarding = 'approved';
