@@ -454,7 +454,7 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
   };
 }
 
-export function mapDriverToCrewRow(driver) {
+export function mapDriverToCrewRow(driver, referralContext = null) {
   const crewKey = driver.crewId || driver.id;
   const allVehicles = driver.vehicles || [];
   const kycStatus = mapOnboardingToAdminStatus(driver.onboardingStatus);
@@ -473,13 +473,16 @@ export function mapDriverToCrewRow(driver) {
 
   const bankStatus = !driver.bank
     ? null
-    : bankResubmitted
-      ? 'PENDING'
-      : driver.bank.locked
-        ? 'APPROVED'
-        : driver.onboardingStatus === 'rejected' && rejDetails.bank
-          ? 'REJECTED'
-          : 'PENDING';
+    : driver.bank.kycStatus === 'approved' ||
+        (driver.bank.locked && driver.bank.kycStatus !== 'pending')
+      ? 'APPROVED'
+      : driver.bank.kycStatus === 'rejected'
+        ? 'REJECTED'
+        : bankResubmitted
+          ? 'PENDING'
+          : driver.onboardingStatus === 'rejected' && rejDetails.bank
+            ? 'REJECTED'
+            : 'PENDING';
 
   const rcVerified = Boolean(
     (driver.documents || []).find((d) => d.field === 'vehicle_rc' && d.verified)
@@ -488,6 +491,7 @@ export function mapDriverToCrewRow(driver) {
   const hasAnyPerVehicleReview = Object.keys(vehicleReviews).length > 0;
 
   const approvedVehicleCount = allVehicles.filter((v) => {
+    if (v.kycStatus === 'approved') return true;
     const rev = vehicleReviews[v.id];
     if (rev?.status) return rev.status === 'APPROVED';
     if (!hasAnyPerVehicleReview && allVehicles.length === 1) {
@@ -505,6 +509,27 @@ export function mapDriverToCrewRow(driver) {
           ? 'REJECTED'
           : 'PENDING';
 
+  const rawRef = (driver.referralCode || '').trim();
+  const matchedReferrer =
+    rawRef && referralContext?.byKey ? referralContext.byKey.get(rawRef.toLowerCase()) : null;
+  const referredByLabel = !rawRef
+    ? 'DIRECT'
+    : matchedReferrer
+      ? `${matchedReferrer.crewId || matchedReferrer.id} (${(matchedReferrer.fullName || '').toUpperCase()})`
+      : rawRef;
+
+  const referredRows = referralContext?.referredByDriverId?.get(driver.id) || [];
+  const referredToLabel =
+    referredRows.length > 0
+      ? referredRows
+          .map((r) =>
+            r.crewId
+              ? `${r.crewId} (${(r.fullName || '').toUpperCase()})`
+              : (r.fullName || '').toUpperCase()
+          )
+          .join(', ')
+      : '—';
+
   return {
     id: driver.id,
     crewId: crewKey,
@@ -517,8 +542,8 @@ export function mapDriverToCrewRow(driver) {
     vehiclesKyc: approvedVehicleCount > 0 ? 'VERIFIED' : vehicleStatus || 'PENDING',
     vehicleStatus,
     bankStatus,
-    referredBy: driver.referralCode || 'DIRECT',
-    referredTo: '—',
+    referredBy: referredByLabel,
+    referredTo: referredToLabel,
     isBlocked,
     blockReason: rejDetails.blockReason || '',
     status: isBlocked ? 'BLOCKED' : 'ACTIVE',
@@ -629,6 +654,7 @@ export function mapVehicleToCrewVehicle(
     leftSideUrl: docsByField.vehicle_left || '',
     rightSideUrl: docsByField.vehicle_right || '',
     frontViewWithRiderUrl: docsByField.vehicle_with_rider || '',
+    insideViewUrl: docsByField.vehicle_inside_photo || '',
     numberPlateUrl: docsByField.number_plate_photo || '',
     status: vehicleReview?.status || 'PENDING',
     reason: vehicleReview?.reason || '',

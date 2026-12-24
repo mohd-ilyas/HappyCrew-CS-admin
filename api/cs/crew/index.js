@@ -12,7 +12,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const [drivers, reviewsMap] = await Promise.all([
+    const [drivers, allReferralDrivers, reviewsMap] = await Promise.all([
       prisma.driverProfile.findMany({
         where: {
           onboardingStatus: { not: 'draft' },
@@ -21,17 +21,50 @@ export default async function handler(req, res) {
         include: DRIVER_FULL_INCLUDE,
         orderBy: { createdAt: 'desc' },
       }),
+      prisma.driverProfile.findMany({
+        select: {
+          id: true,
+          crewId: true,
+          fullName: true,
+          username: true,
+          mobile: true,
+          referralCode: true,
+        },
+      }),
       getReviewsMap(),
     ]);
+
+    const byKey = new Map();
+    for (const d of allReferralDrivers) {
+      if (d.crewId) byKey.set(d.crewId.trim().toLowerCase(), d);
+      if (d.username) byKey.set(d.username.trim().toLowerCase(), d);
+      if (d.mobile) byKey.set(d.mobile.replace(/\D/g, '').toLowerCase(), d);
+    }
+
+    const referredByDriverId = new Map();
+    for (const candidate of allReferralDrivers) {
+      const code = (candidate.referralCode || '').trim().toLowerCase();
+      if (!code) continue;
+      const referrer = byKey.get(code);
+      if (!referrer || referrer.id === candidate.id) continue;
+      const list = referredByDriverId.get(referrer.id) || [];
+      list.push(candidate);
+      referredByDriverId.set(referrer.id, list);
+    }
+
+    const referralContext = { byKey, referredByDriverId };
 
     return res.status(200).json({
       ok: true,
       crew: drivers.map((d) =>
-        mapDriverToCrewRow({
-          ...d,
-          rejectionReason: reviewsMap[d.id]?.rejectionReason || '',
-          rejectionDetails: reviewsMap[d.id]?.rejectionDetails || {},
-        })
+        mapDriverToCrewRow(
+          {
+            ...d,
+            rejectionReason: reviewsMap[d.id]?.rejectionReason || '',
+            rejectionDetails: reviewsMap[d.id]?.rejectionDetails || {},
+          },
+          referralContext
+        )
       ),
     });
   } catch (err) {

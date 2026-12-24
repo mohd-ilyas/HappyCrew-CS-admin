@@ -789,6 +789,9 @@ export default function KycTrackerPage({
                   <DocPreview onPreview={setPreviewImage} label="Left Side" src={vehicleModal.leftSideUrl} />
                   <DocPreview onPreview={setPreviewImage} label="Right Side" src={vehicleModal.rightSideUrl} />
                   <DocPreview onPreview={setPreviewImage} label="Front View with Rider" src={vehicleModal.frontViewWithRiderUrl} />
+                  {(vehicleModal.insideViewUrl || vehicleModal.vehicleCategory === '4 Wheeler') && (
+                    <DocPreview onPreview={setPreviewImage} label="Vehicle Inside Photo" src={vehicleModal.insideViewUrl} />
+                  )}
                 </div>
               </div>
 

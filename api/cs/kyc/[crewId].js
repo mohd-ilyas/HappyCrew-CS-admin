@@ -117,6 +117,7 @@ export default async function handler(req, res) {
                     'vehicle_left',
                     'vehicle_right',
                     'vehicle_with_rider',
+                    'vehicle_inside_photo',
                     'number_plate_photo',
                     'rental_agreement',
                   ],

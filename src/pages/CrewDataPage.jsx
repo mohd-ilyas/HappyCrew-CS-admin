@@ -383,6 +383,9 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
                   <CrewDocPreview onPreview={setPreviewImage} label="Right Side" src={selectedVehicle.rightSideUrl} />
                   <CrewDocPreview onPreview={setPreviewImage} label="With Rider" src={selectedVehicle.frontViewWithRiderUrl} />
                   <CrewDocPreview onPreview={setPreviewImage} label="Vehicle Number Plate [Either Front or Back]" src={selectedVehicle.numberPlateUrl} />
+                  {(selectedVehicle.insideViewUrl || selectedVehicle.vehicleCategory === '4 Wheeler') && (
+                    <CrewDocPreview onPreview={setPreviewImage} label="Vehicle Inside Photo" src={selectedVehicle.insideViewUrl} />
+                  )}
                 </div>
               </div>
 
