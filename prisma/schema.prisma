@@ -140,6 +140,7 @@ model DriverBankDetails {
 model DriverVehicle {
   id                     String          @id @default(uuid()) @db.Uuid
   driverId               String          @map("driver_id") @db.Uuid
+  vehicleNumber          Int?            @map("vehicle_number")
   category               VehicleCategory
   ownershipType          OwnershipType   @map("ownership_type")
   ownerConsent           Boolean         @default(false) @map("owner_consent")

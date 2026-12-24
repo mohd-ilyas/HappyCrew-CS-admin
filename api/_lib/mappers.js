@@ -561,8 +561,11 @@ export function mapVehicleToCrewVehicle(
   );
   const modelLabel = [vehicle.brandName, subCatLabel].filter(Boolean).join(' ') || '—';
 
+  const displayNum = vehicle.vehicleNumber ?? index + 1;
+
   return {
-    serial: String(index + 1).padStart(2, '0'),
+    serial: String(displayNum).padStart(2, '0'),
+    vehicleNumber: displayNum,
     shortType: mapShortVehicleType(vehicle.category),
     vehicleTypeSelected: formatExactLabel(vehicle.category) || '—',
     vehicleCategory: formatExactLabel(vehicle.category),

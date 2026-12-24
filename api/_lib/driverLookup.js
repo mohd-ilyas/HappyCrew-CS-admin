@@ -7,7 +7,7 @@ export const DRIVER_FULL_INCLUDE = {
   kyc: true,
   bank: true,
   vehicles: {
-    orderBy: { createdAt: 'asc' },
+    orderBy: [{ vehicleNumber: 'asc' }, { createdAt: 'asc' }],
   },
   documents: {
     orderBy: { createdAt: 'asc' },
