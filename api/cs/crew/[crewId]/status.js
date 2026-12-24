@@ -24,6 +24,9 @@ export default async function handler(req, res) {
 
     const prevReview = await getReviewByDriverId(driver.id);
     const prevDetails = { ...(prevReview.rejectionDetails || {}) };
+    if (prevDetails.accountDeleted) {
+      return sendError(res, 400, 'Deleted accounts cannot be blocked or unblocked.');
+    }
     const currentlyBlocked = Boolean(prevDetails.blocked);
 
     const requestedStatus = req.body?.status;

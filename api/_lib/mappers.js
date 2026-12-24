@@ -308,7 +308,13 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
     vehicleStatus,
     isBlocked: Boolean(rejDetails.blocked),
     blockReason: rejDetails.blockReason || '',
-    accountStatus: rejDetails.blocked ? 'BLOCKED' : 'ACTIVE',
+    isDeleted: Boolean(rejDetails.accountDeleted),
+    deletedAt: rejDetails.deletedAt || null,
+    accountStatus: rejDetails.accountDeleted
+      ? 'DELETED'
+      : rejDetails.blocked
+        ? 'BLOCKED'
+        : 'ACTIVE',
     updatedAtMs: driver.updatedAt ? new Date(driver.updatedAt).getTime() : 0,
     reason: driver.rejectionReason || '',
     rejectionReason: driver.rejectionReason || '',
@@ -463,6 +469,7 @@ export function mapDriverToCrewRow(driver, referralContext = null) {
       ? driver.rejectionDetails
       : {};
   const isBlocked = Boolean(rejDetails.blocked);
+  const isDeleted = Boolean(rejDetails.accountDeleted);
   const RESUBMIT_GRACE_MS = 3000;
   const bankReviewedAtMs = rejDetails.bankReviewedAt
     ? new Date(rejDetails.bankReviewedAt).getTime()
@@ -546,7 +553,9 @@ export function mapDriverToCrewRow(driver, referralContext = null) {
     referredTo: referredToLabel,
     isBlocked,
     blockReason: rejDetails.blockReason || '',
-    status: isBlocked ? 'BLOCKED' : 'ACTIVE',
+    isDeleted,
+    deletedAt: rejDetails.deletedAt || null,
+    status: isDeleted ? 'DELETED' : isBlocked ? 'BLOCKED' : 'ACTIVE',
     onboardingStatus: driver.onboardingStatus,
     isOnline: Boolean(driver.isOnline),
     serviceOption: driver.serviceOption || null,

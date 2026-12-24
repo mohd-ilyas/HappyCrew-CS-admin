@@ -220,23 +220,29 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
                   <td className="p-2.5 border-r border-black">{c.referredBy}</td>
                   <td className="p-2.5 border-r border-black">{c.referredTo}</td>
                   <td className="p-2.5 text-center">
-                    <button
-                      onClick={() => {
-                        if (c.status === 'ACTIVE') {
-                          setBlockAccountReason('');
-                          setBlockAccountModal(c);
-                        } else {
-                          onToggleCrewStatus(c.crewId, { status: 'ACTIVE', reason: '' });
-                        }
-                      }}
-                      className={`px-2.5 py-1 text-[10px] font-bold uppercase border border-black cursor-pointer ${
-                        c.status === 'ACTIVE'
-                          ? 'bg-white text-black hover:bg-black hover:text-white'
-                          : 'bg-black text-white'
-                      }`}
-                    >
-                      {c.status === 'ACTIVE' ? 'Block' : 'Unblock'}
-                    </button>
+                    {c.status === 'DELETED' ? (
+                      <span className="inline-block px-2.5 py-1 text-[10px] font-bold uppercase border border-black bg-neutral-200 text-black">
+                        Deleted
+                      </span>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          if (c.status === 'ACTIVE') {
+                            setBlockAccountReason('');
+                            setBlockAccountModal(c);
+                          } else {
+                            onToggleCrewStatus(c.crewId, { status: 'ACTIVE', reason: '' });
+                          }
+                        }}
+                        className={`px-2.5 py-1 text-[10px] font-bold uppercase border border-black cursor-pointer ${
+                          c.status === 'ACTIVE'
+                            ? 'bg-white text-black hover:bg-black hover:text-white'
+                            : 'bg-black text-white'
+                        }`}
+                      >
+                        {c.status === 'ACTIVE' ? 'Block' : 'Unblock'}
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))

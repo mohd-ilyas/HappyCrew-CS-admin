@@ -150,8 +150,10 @@ export default async function handler(req, res) {
       )
     );
 
+    const activeMapped = mapped.filter((item) => !item.isDeleted);
+
     if (scope === 'queue') {
-      const queue = mapped.filter(
+      const queue = activeMapped.filter(
         (item) =>
           item.personalStatus === 'PENDING' ||
           item.bankStatus === 'PENDING' ||
@@ -160,7 +162,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, records: queue });
     }
 
-    return res.status(200).json({ ok: true, records: mapped });
+    return res.status(200).json({ ok: true, records: activeMapped });
   } catch (err) {
     return sendError(res, 500, 'Failed to fetch KYC records', err.message);
   }

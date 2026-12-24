@@ -31,6 +31,13 @@ export default async function handler(req, res) {
       const isRejected = status === 'REJECTED';
 
       const prevReview = await getReviewByDriverId(driver.id);
+      if (prevReview.rejectionDetails?.accountDeleted) {
+        return sendError(
+          res,
+          403,
+          'Cannot approve or reject KYC for a deleted account.'
+        );
+      }
       if (prevReview.rejectionDetails?.blocked) {
         return sendError(
           res,

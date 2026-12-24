@@ -13,7 +13,7 @@ export const NAV_ITEMS = [
   { id: 'travels', num: '07', label: 'Travels' },
   { id: 'announcements', num: '08', label: 'Announcements' },
   { id: 'help', num: '09', label: 'Help' },
-  { id: 'deleted-vehicles', num: '10', label: 'Deleted Vehicles' },
+  { id: 'deleted-vehicles', num: '10', label: 'Deleted' },
 ];
 
 export const TICKET_SOURCE_ENUM = ['CREW', 'TRAVELS', 'USER'];

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Eye, X } from 'lucide-react';
+import { Download, Eye, X } from 'lucide-react';
 import { toggleCrewStatus, updateKycStatusByCrewId } from '../services/csApi';
+import { exportCrewKycToExcel } from '../utils/exportCrewExcel';
 
 export default function KycTrackerPage({
   records,
@@ -22,6 +23,8 @@ export default function KycTrackerPage({
   const [loadingModal, setLoadingModal] = useState(false);
   const [modalError, setModalError] = useState('');
   const [statusFilter, setStatusFilter] = useState('PENDING');
+  const [selectedExportCrewId, setSelectedExportCrewId] = useState('');
+  const [exportingCrew, setExportingCrew] = useState(false);
 
   const updateRecord = (crewId, updated) => {
     setRecords((prev) =>
@@ -359,7 +362,7 @@ export default function KycTrackerPage({
       {/* Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black pb-2 mb-3">
         <h2 className="text-lg font-black uppercase">03 KYC Tracker</h2>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <label
             htmlFor="kyc-tracker-status-filter"
             className="font-mono text-[10px] font-bold uppercase"
@@ -380,6 +383,41 @@ export default function KycTrackerPage({
           <span className="border border-black px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
             {statusFilter}: {String(filteredRecords.length).padStart(2, '0')}
           </span>
+
+          <span className="hidden sm:inline font-mono text-neutral-400">|</span>
+
+          <select
+            id="kyc-tracker-export-crew"
+            value={selectedExportCrewId}
+            onChange={(e) => setSelectedExportCrewId(e.target.value)}
+            aria-label="Select crew member to export"
+            className="border border-black bg-white px-2 py-0.5 font-mono text-[11px] uppercase cursor-pointer focus:outline-none max-w-[220px]"
+          >
+            <option value="">Select Crew to Export...</option>
+            {records.map((r) => (
+              <option key={r.crewId} value={r.crewId}>
+                {r.crewId} — {r.fullName}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={!selectedExportCrewId || exportingCrew}
+            onClick={async () => {
+              const target = records.find((r) => r.crewId === selectedExportCrewId);
+              if (!target || exportingCrew) return;
+              setExportingCrew(true);
+              try {
+                await exportCrewKycToExcel(target);
+              } finally {
+                setExportingCrew(false);
+              }
+            }}
+            className="inline-flex items-center gap-1 border border-black bg-black text-white px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase cursor-pointer hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <Download size={12} />
+            <span>{exportingCrew ? 'Exporting...' : 'Export Excel'}</span>
+          </button>
         </div>
       </div>
 

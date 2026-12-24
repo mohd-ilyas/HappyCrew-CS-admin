@@ -17,7 +17,7 @@ import {
   closeTicket,
   createTravel,
   getCrew,
-  getDeletedVehicles,
+  getDeletedRecords,
   getKycHistory,
   getKycQueue,
   getTickets,
@@ -69,6 +69,7 @@ export default function App() {
   const [crewList, setCrewList] = useState([]);
   const [travelsList, setTravelsList] = useState([]);
   const [deletedVehicles, setDeletedVehicles] = useState([]);
+  const [deletedAccounts, setDeletedAccounts] = useState([]);
   const suppressSyncUntilRef = useRef(0);
 
   useEffect(() => {
@@ -78,14 +79,14 @@ export default function App() {
     async function loadDashboardData() {
       setLoading(true);
       try {
-        const [ticketsRes, kycRes, kycHistoryRes, crewRes, travelsRes, deletedVehiclesRes] =
+        const [ticketsRes, kycRes, kycHistoryRes, crewRes, travelsRes, deletedRes] =
           await Promise.allSettled([
             getTickets(),
             getKycQueue(),
             getKycHistory(),
             getCrew(),
             getTravels(),
-            getDeletedVehicles(),
+            getDeletedRecords(),
           ]);
         if (!cancelled) {
           setTickets(ticketsRes.status === 'fulfilled' ? ticketsRes.value : []);
@@ -94,7 +95,10 @@ export default function App() {
           setCrewList(crewRes.status === 'fulfilled' ? crewRes.value : []);
           setTravelsList(travelsRes.status === 'fulfilled' ? travelsRes.value : []);
           setDeletedVehicles(
-            deletedVehiclesRes.status === 'fulfilled' ? deletedVehiclesRes.value : []
+            deletedRes.status === 'fulfilled' ? deletedRes.value.vehicles : []
+          );
+          setDeletedAccounts(
+            deletedRes.status === 'fulfilled' ? deletedRes.value.accounts : []
           );
         }
       } finally {
@@ -111,13 +115,14 @@ export default function App() {
           getKycQueue(),
           getKycHistory(),
           getCrew(),
-          getDeletedVehicles(),
+          getDeletedRecords(),
         ]);
         if (!cancelled && Date.now() >= suppressSyncUntilRef.current) {
           setKycRecords(kycData);
           setKycHistory(historyData);
           setCrewList(crewData);
-          setDeletedVehicles(deletedData);
+          setDeletedVehicles(deletedData.vehicles);
+          setDeletedAccounts(deletedData.accounts);
         }
       } catch {
         // ignore transient realtime sync errors
@@ -139,12 +144,15 @@ export default function App() {
       activeTab === 'crew-data' ||
       activeTab === 'deleted-vehicles'
     ) {
-      Promise.allSettled([getKycQueue(), getKycHistory(), getCrew(), getDeletedVehicles()]).then(
+      Promise.allSettled([getKycQueue(), getKycHistory(), getCrew(), getDeletedRecords()]).then(
         ([kycRes, histRes, crewRes, deletedRes]) => {
           if (kycRes.status === 'fulfilled') setKycRecords(kycRes.value);
           if (histRes.status === 'fulfilled') setKycHistory(histRes.value);
           if (crewRes.status === 'fulfilled') setCrewList(crewRes.value);
-          if (deletedRes.status === 'fulfilled') setDeletedVehicles(deletedRes.value);
+          if (deletedRes.status === 'fulfilled') {
+            setDeletedVehicles(deletedRes.value.vehicles);
+            setDeletedAccounts(deletedRes.value.accounts);
+          }
         }
       );
     }
@@ -419,7 +427,7 @@ export default function App() {
               )}
 
               {activeTab === 'deleted-vehicles' && (
-                <DeletedVehiclesPage records={deletedVehicles} />
+                <DeletedVehiclesPage records={deletedVehicles} accounts={deletedAccounts} />
               )}
 
               {PLACEHOLDER_META[activeTab] && (

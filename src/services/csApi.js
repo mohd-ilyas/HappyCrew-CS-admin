@@ -85,6 +85,11 @@ export async function getKycHistory() {
   return data.records || [];
 }
 
+export async function getFullKycRecordByCrewId(crewId) {
+  const data = await apiRequest(`/api/cs/kyc/${encodeURIComponent(crewId)}`);
+  return data.record;
+}
+
 export async function fetchPersonalKycByCrewId(crewId) {
   const data = await apiRequest(`/api/cs/kyc/${encodeURIComponent(crewId)}`);
   return { ...data.record, ...(data.record.personalKyc || {}), personalStatus: data.record.personalStatus };
@@ -179,13 +184,21 @@ export async function toggleTravelStatus(travelId) {
 }
 
 // ============================================================================
-// 5. DELETED VEHICLES (10 Deleted Vehicles)
+// 5. DELETED RECORDS (10 Deleted Accounts & Deleted Vehicles)
 // ============================================================================
-export async function getDeletedVehicles() {
+export async function getDeletedRecords() {
   try {
     const data = await apiRequest('/api/cs/deleted-vehicles');
-    return data.records || [];
+    return {
+      vehicles: data.records || [],
+      accounts: data.deletedAccounts || [],
+    };
   } catch {
-    return [];
+    return { vehicles: [], accounts: [] };
   }
+}
+
+export async function getDeletedVehicles() {
+  const { vehicles } = await getDeletedRecords();
+  return vehicles;
 }

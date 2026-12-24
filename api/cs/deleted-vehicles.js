@@ -1,6 +1,8 @@
 import prisma from '../_lib/prisma.js';
 import { setCors, sendError } from '../_lib/cors.js';
-import { formatDateTime } from '../_lib/mappers.js';
+import { DRIVER_FULL_INCLUDE } from '../_lib/driverLookup.js';
+import { formatDateTime, mapDriverToKycRecord, resolveDocUrlsMap } from '../_lib/mappers.js';
+import { getReviewsMap } from '../_lib/reviewStore.js';
 
 const CATEGORY_LABELS = {
   two_wheeler: '2 Wheeler',
@@ -15,7 +17,7 @@ const OWNERSHIP_LABELS = {
   rent: 'RENT',
 };
 
-async function ensureDeletedVehiclesTable() {
+async function ensureDeletedTables() {
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS public.deleted_vehicles (
       id TEXT PRIMARY KEY,
@@ -35,6 +37,24 @@ async function ensureDeletedVehiclesTable() {
       deleted_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS public.deleted_accounts (
+      id TEXT PRIMARY KEY,
+      driver_id TEXT NOT NULL UNIQUE,
+      crew_id TEXT NOT NULL,
+      full_name TEXT NOT NULL,
+      mobile TEXT NOT NULL,
+      email TEXT,
+      username TEXT NOT NULL,
+      onboarding_status TEXT NOT NULL,
+      personal_status TEXT,
+      bank_status TEXT,
+      vehicles_count INTEGER DEFAULT 0,
+      pending_wallet_cleared NUMERIC DEFAULT 0,
+      account_snapshot JSONB DEFAULT '{}'::jsonb,
+      deleted_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
 }
 
 export default async function handler(req, res) {
@@ -45,30 +65,84 @@ export default async function handler(req, res) {
   }
 
   try {
-    await ensureDeletedVehiclesTable();
-    const rows = await prisma.$queryRawUnsafe(`
-      SELECT
-        id,
-        driver_id,
-        crew_id,
-        full_name,
-        vehicle_id,
-        vehicle_number,
-        category,
-        ownership_type,
-        rc_number,
-        brand_name,
-        model_name,
-        vehicle_status,
-        rejection_reason,
-        vehicle_snapshot,
-        deleted_at
-      FROM public.deleted_vehicles
-      ORDER BY deleted_at DESC
-      LIMIT 500
-    `);
+    await ensureDeletedTables();
+    const [vehicleRows, accountRows] = await Promise.all([
+      prisma.$queryRawUnsafe(`
+        SELECT
+          id,
+          driver_id,
+          crew_id,
+          full_name,
+          vehicle_id,
+          vehicle_number,
+          category,
+          ownership_type,
+          rc_number,
+          brand_name,
+          model_name,
+          vehicle_status,
+          rejection_reason,
+          vehicle_snapshot,
+          deleted_at
+        FROM public.deleted_vehicles
+        ORDER BY deleted_at DESC
+        LIMIT 500
+      `),
+      prisma.$queryRawUnsafe(`
+        SELECT
+          id,
+          driver_id,
+          crew_id,
+          full_name,
+          mobile,
+          email,
+          username,
+          onboarding_status,
+          personal_status,
+          bank_status,
+          vehicles_count,
+          pending_wallet_cleared,
+          account_snapshot,
+          deleted_at
+        FROM public.deleted_accounts
+        ORDER BY deleted_at DESC
+        LIMIT 500
+      `),
+    ]);
 
-    const records = (rows || []).map((row) => ({
+    const deletedDriverIds = Array.from(
+      new Set((accountRows || []).map((row) => String(row.driver_id)).filter(Boolean))
+    );
+
+    const [drivers, reviewsMap] =
+      deletedDriverIds.length > 0
+        ? await Promise.all([
+            prisma.driverProfile.findMany({
+              where: { id: { in: deletedDriverIds } },
+              include: DRIVER_FULL_INCLUDE,
+            }),
+            getReviewsMap(),
+          ])
+        : [[], {}];
+
+    const allDocs = drivers.flatMap((d) => d.documents || []);
+    const signedUrlMap = allDocs.length > 0 ? await resolveDocUrlsMap(allDocs) : {};
+    const driverById = new Map();
+    for (const d of drivers) {
+      driverById.set(
+        d.id,
+        mapDriverToKycRecord(
+          {
+            ...d,
+            rejectionReason: reviewsMap[d.id]?.rejectionReason || '',
+            rejectionDetails: reviewsMap[d.id]?.rejectionDetails || {},
+          },
+          signedUrlMap
+        )
+      );
+    }
+
+    const records = (vehicleRows || []).map((row) => ({
       id: row.id,
       driverId: row.driver_id,
       crewId: row.crew_id,
@@ -91,8 +165,37 @@ export default async function handler(req, res) {
       deletedAt: formatDateTime(row.deleted_at),
     }));
 
-    return res.status(200).json({ ok: true, records });
+    const deletedAccounts = (accountRows || []).map((row) => {
+      const fullRecord = driverById.get(row.driver_id) || null;
+      return {
+        id: row.id,
+        driverId: row.driver_id,
+        crewId: row.crew_id || fullRecord?.crewId || row.driver_id,
+        fullName: ((fullRecord?.fullName || row.full_name) ?? '').toUpperCase(),
+        mobile: fullRecord?.mobile || row.mobile || '—',
+        email: fullRecord?.email || row.email || '—',
+        username: fullRecord?.username || row.username || '—',
+        onboardingStatus: fullRecord?.onboardingStatus || row.onboarding_status || '—',
+        personalStatus: fullRecord?.personalStatus || row.personal_status || null,
+        bankStatus: fullRecord?.bankStatus || row.bank_status || null,
+        vehiclesCount:
+          fullRecord?.vehiclesList?.length ??
+          (typeof row.vehicles_count === 'number' ? row.vehicles_count : 0),
+        pendingWalletCleared: Number(row.pending_wallet_cleared ?? 0),
+        accountStatus: 'ACCOUNT DELETED',
+        dataRetained: true,
+        accountSnapshot:
+          row.account_snapshot && typeof row.account_snapshot === 'object'
+            ? row.account_snapshot
+            : {},
+        fullRecord,
+        deletedAtMs: row.deleted_at ? new Date(row.deleted_at).getTime() : 0,
+        deletedAt: formatDateTime(row.deleted_at),
+      };
+    });
+
+    return res.status(200).json({ ok: true, records, deletedAccounts });
   } catch (err) {
-    return sendError(res, 500, 'Failed to fetch deleted vehicles', err.message);
+    return sendError(res, 500, 'Failed to fetch deleted records', err.message);
   }
 }
