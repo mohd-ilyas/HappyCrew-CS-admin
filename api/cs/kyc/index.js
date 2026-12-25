@@ -19,7 +19,13 @@ export default async function handler(req, res) {
       const [logs, drivers, reviewsMap] = await Promise.all([
         getAuditLogs(300),
         prisma.driverProfile.findMany({
-          where: { onboardingStatus: { not: 'draft' } },
+          where: {
+            OR: [
+              { onboardingStatus: { not: 'draft' } },
+              { AND: [{ kyc: { isNot: null } }, { bank: { isNot: null } }] },
+              { vehicles: { some: {} } },
+            ],
+          },
           select: {
             id: true,
             crewId: true,
@@ -129,7 +135,11 @@ export default async function handler(req, res) {
     const [drivers, reviewsMap] = await Promise.all([
       prisma.driverProfile.findMany({
         where: {
-          onboardingStatus: { not: 'draft' },
+          OR: [
+            { onboardingStatus: { not: 'draft' } },
+            { AND: [{ kyc: { isNot: null } }, { bank: { isNot: null } }] },
+            { vehicles: { some: {} } },
+          ],
         },
         include: DRIVER_FULL_INCLUDE,
         orderBy: { updatedAt: 'desc' },
