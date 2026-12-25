@@ -347,7 +347,18 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
                   <CrewField label="Vehicle Color" value={selectedVehicle.vehicleColor} />
                   <CrewField label="AC Available" value={selectedVehicle.acAvailable} />
                 </div>
-                <CrewDocPreview onPreview={setPreviewImage} label="RC Upload" src={selectedVehicle.rcUrl} />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <CrewDocPreview
+                    onPreview={setPreviewImage}
+                    label="RC Upload (Front)"
+                    src={selectedVehicle.rcFrontUrl || selectedVehicle.rcUrl}
+                  />
+                  <CrewDocPreview
+                    onPreview={setPreviewImage}
+                    label="RC Upload (Back)"
+                    src={selectedVehicle.rcBackUrl}
+                  />
+                </div>
               </div>
 
               {/* Ownership */}

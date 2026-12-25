@@ -114,6 +114,8 @@ export default async function handler(req, res) {
                 field: {
                   in: [
                     'vehicle_rc',
+                    'vehicle_rc_front',
+                    'vehicle_rc_back',
                     'fitness_certificate',
                     'vehicle_fitness_certificate',
                     'insurance_document',

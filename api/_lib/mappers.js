@@ -227,7 +227,9 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
             ? 'REJECTED'
             : 'PENDING';
 
-  const rcVerified = Boolean(docsByField.vehicle_rc?.verified);
+  const rcVerified = Boolean(
+    docsByField.vehicle_rc?.verified || docsByField.vehicle_rc_front?.verified
+  );
   const vehicleReviews = rejDetails.vehicles || {};
   const hasAnyPerVehicleReview = Object.keys(vehicleReviews).length > 0;
   const allVehicles = driver.vehicles || [];
@@ -492,7 +494,9 @@ export function mapDriverToCrewRow(driver, referralContext = null) {
             : 'PENDING';
 
   const rcVerified = Boolean(
-    (driver.documents || []).find((d) => d.field === 'vehicle_rc' && d.verified)
+    (driver.documents || []).find(
+      (d) => (d.field === 'vehicle_rc' || d.field === 'vehicle_rc_front') && d.verified
+    )
   );
   const vehicleReviews = rejDetails.vehicles || {};
   const hasAnyPerVehicleReview = Object.keys(vehicleReviews).length > 0;
@@ -648,8 +652,11 @@ export function mapVehicleToCrewVehicle(
     rentalAgencyNumber: vehicle.rentalAgencyNumber || '',
     rentalAgencyAddress: vehicle.rentalAgencyAddress || '',
     agreementExpiryDate: formatDate(vehicle.agreementExpiryDate),
-    rcUrl: docsByField.vehicle_rc || '',
-    rcUploadUrl: docsByField.vehicle_rc || '',
+    rcUrl: docsByField.vehicle_rc || docsByField.vehicle_rc_front || '',
+    rcUploadUrl: docsByField.vehicle_rc || docsByField.vehicle_rc_front || '',
+    rcFrontUrl: docsByField.vehicle_rc_front || docsByField.vehicle_rc || '',
+    rcBackUrl: docsByField.vehicle_rc_back || '',
+    vehicleInsideUrl: docsByField.vehicle_inside_photo || '',
     insuranceUrl: docsByField.insurance_document || '',
     insuranceDocUrl: docsByField.insurance_document || '',
     puccUrl: docsByField.pucc_document || '',

@@ -763,7 +763,18 @@ export default function KycTrackerPage({
                   <Field label="Vehicle Color" value={vehicleModal.vehicleColor} />
                   <Field label="AC Available" value={vehicleModal.acAvailable} />
                 </div>
-                <DocPreview onPreview={setPreviewImage} label="RC Upload" src={vehicleModal.rcUploadUrl} />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <DocPreview
+                    onPreview={setPreviewImage}
+                    label="RC Upload (Front)"
+                    src={vehicleModal.rcFrontUrl || vehicleModal.rcUploadUrl}
+                  />
+                  <DocPreview
+                    onPreview={setPreviewImage}
+                    label="RC Upload (Back)"
+                    src={vehicleModal.rcBackUrl}
+                  />
+                </div>
               </div>
 
               {/* Ownership (Own | Friends / Family | Rent) */}
@@ -826,7 +837,10 @@ export default function KycTrackerPage({
                   <DocPreview onPreview={setPreviewImage} label="Back View" src={vehicleModal.backViewUrl} />
                   <DocPreview onPreview={setPreviewImage} label="Left Side" src={vehicleModal.leftSideUrl} />
                   <DocPreview onPreview={setPreviewImage} label="Right Side" src={vehicleModal.rightSideUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Inside Photo" src={vehicleModal.vehicleInsideUrl} />
                   <DocPreview onPreview={setPreviewImage} label="Front View with Rider" src={vehicleModal.frontViewWithRiderUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Number Plate" src={vehicleModal.numberPlateUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Fitness Certificate" src={vehicleModal.vehicleFitnessCertUrl} />
                   {(vehicleModal.insideViewUrl || vehicleModal.vehicleCategory === '4 Wheeler') && (
                     <DocPreview onPreview={setPreviewImage} label="Vehicle Inside Photo" src={vehicleModal.insideViewUrl} />
                   )}
