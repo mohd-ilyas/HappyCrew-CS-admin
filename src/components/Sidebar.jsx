@@ -1,4 +1,4 @@
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, X } from 'lucide-react';
 import { NAV_ITEMS } from '../data/csMockData';
 
 export default function Sidebar({
@@ -6,6 +6,8 @@ export default function Sidebar({
   onSelectTab,
   openTicketsCount,
   pendingKycCount,
+  mobileOpen = false,
+  onCloseMobile,
 }) {
   const getBadge = (id) => {
     if (id === 'ticket-tracker') return String(openTicketsCount).padStart(2, '0');
@@ -13,14 +15,31 @@ export default function Sidebar({
     return null;
   };
 
-  return (
-    <aside className="w-56 shrink-0 border-r-2 border-black flex flex-col bg-white">
+  const handleSelect = (id) => {
+    onSelectTab(id);
+    onCloseMobile?.();
+  };
+
+  const navContent = (
+    <>
       <div className="flex items-center justify-between px-3 py-2 border-b border-black font-mono text-[10px] font-bold uppercase tracking-wider bg-neutral-100">
         <span>NAVIGATION INDEX</span>
-        <span>00–10</span>
+        <div className="flex items-center gap-2">
+          <span>00–10</span>
+          {onCloseMobile && (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              className="md:hidden border border-black p-0.5 bg-white hover:bg-black hover:text-white cursor-pointer"
+              aria-label="Close navigation menu"
+            >
+              <X size={12} />
+            </button>
+          )}
+        </div>
       </div>
 
-      <nav className="flex-1">
+      <nav className="flex-1 overflow-y-auto">
         {NAV_ITEMS.map((item) => {
           const isActive = activeTab === item.id;
           const badge = getBadge(item.id);
@@ -29,7 +48,7 @@ export default function Sidebar({
             <button
               key={item.id}
               type="button"
-              onClick={() => onSelectTab(item.id)}
+              onClick={() => handleSelect(item.id)}
               className={`w-full flex items-center justify-between px-3 py-2.5 border-b border-black text-left font-mono text-[11px] uppercase transition-colors cursor-pointer ${
                 isActive
                   ? 'bg-black text-white font-bold'
@@ -60,6 +79,30 @@ export default function Sidebar({
           );
         })}
       </nav>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      {/* Desktop Sidebar */}
+      <aside className="hidden md:flex w-56 shrink-0 border-r-2 border-black flex-col bg-white">
+        {navContent}
+      </aside>
+
+      {/* Mobile Drawer Sidebar */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 md:hidden flex"
+          onClick={onCloseMobile}
+        >
+          <aside
+            className="w-64 max-w-[80vw] h-full border-r-2 border-black flex flex-col bg-white shadow-[4px_0px_0px_0px_#000]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {navContent}
+          </aside>
+        </div>
+      )}
+    </>
   );
 }

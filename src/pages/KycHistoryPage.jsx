@@ -32,8 +32,8 @@ export default function KycHistoryPage({ records }) {
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-56">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:flex-none sm:w-56">
             <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500" />
             <input
               value={searchQuery}

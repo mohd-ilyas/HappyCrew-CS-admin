@@ -61,6 +61,7 @@ const PLACEHOLDER_META = {
 export default function App() {
   const [session, setSession] = useState(readStoredSession);
   const [activeTab, setActiveTab] = useState('overview');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const [tickets, setTickets] = useState([]);
@@ -135,26 +136,22 @@ export default function App() {
     };
   }, [session]);
 
-  // Refresh relevant tab data immediately on tab switch without requiring manual page reload
+  // Refresh only the active tab's endpoint on tab switch for fast navigation
   useEffect(() => {
     if (!session) return;
-    if (
-      activeTab === 'kyc-tracker' ||
-      activeTab === 'kyc-history' ||
-      activeTab === 'crew-data' ||
-      activeTab === 'deleted-vehicles'
-    ) {
-      Promise.allSettled([getKycQueue(), getKycHistory(), getCrew(), getDeletedRecords()]).then(
-        ([kycRes, histRes, crewRes, deletedRes]) => {
-          if (kycRes.status === 'fulfilled') setKycRecords(kycRes.value);
-          if (histRes.status === 'fulfilled') setKycHistory(histRes.value);
-          if (crewRes.status === 'fulfilled') setCrewList(crewRes.value);
-          if (deletedRes.status === 'fulfilled') {
-            setDeletedVehicles(deletedRes.value.vehicles);
-            setDeletedAccounts(deletedRes.value.accounts);
-          }
-        }
-      );
+    if (activeTab === 'kyc-tracker') {
+      getKycQueue().then(setKycRecords).catch(() => {});
+    } else if (activeTab === 'kyc-history') {
+      getKycHistory().then(setKycHistory).catch(() => {});
+    } else if (activeTab === 'crew-data') {
+      getCrew().then(setCrewList).catch(() => {});
+    } else if (activeTab === 'deleted-vehicles') {
+      getDeletedRecords()
+        .then((deletedData) => {
+          setDeletedVehicles(deletedData.vehicles);
+          setDeletedAccounts(deletedData.accounts);
+        })
+        .catch(() => {});
     }
   }, [activeTab, session]);
 
@@ -287,28 +284,35 @@ export default function App() {
     <div className="min-h-screen bg-white text-black font-sans flex flex-col selection:bg-black selection:text-white">
       <Header
         adminName={session.username}
-        onNavigateHome={() => setActiveTab('overview')}
+        onNavigateHome={() => {
+          setActiveTab('overview');
+          setMobileMenuOpen(false);
+        }}
         onLogout={handleLogout}
+        mobileMenuOpen={mobileMenuOpen}
+        onToggleMobileMenu={() => setMobileMenuOpen((prev) => !prev)}
       />
 
       {/* Compact Hero Banner */}
-      <section className="border-b-2 border-black py-3 px-4 text-center bg-neutral-50">
-        <h1 className="text-xl lg:text-2xl font-black tracking-tight uppercase leading-tight">
+      <section className="border-b-2 border-black py-2.5 sm:py-3 px-3 sm:px-4 text-center bg-neutral-50">
+        <h1 className="text-base sm:text-xl lg:text-2xl font-black tracking-tight uppercase leading-tight">
           TAKE A LOOK OF WHAT&apos;S HAPPENING AROUND
         </h1>
       </section>
 
-      {/* Desktop Workspace */}
+      {/* Workspace (Desktop Sidebar + Mobile Drawer) */}
       <div className="flex-1 flex min-w-0">
         <Sidebar
           activeTab={activeTab}
           onSelectTab={setActiveTab}
           openTicketsCount={openTickets.length}
           pendingKycCount={pendingKyc.length}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
         />
 
-        <main className="flex-1 min-w-0 p-3 lg:p-4 overflow-x-auto bg-white">
-          {loading && tickets.length === 0 ? (
+        <main className="flex-1 min-w-0 p-2.5 sm:p-3 lg:p-4 overflow-x-auto bg-white">
+          {loading && kycRecords.length === 0 && crewList.length === 0 ? (
             <div className="border border-black p-4 font-mono text-xs font-bold uppercase">
               LOADING PORTAL DATA...
             </div>

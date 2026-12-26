@@ -126,7 +126,7 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
       {/* Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black pb-2 mb-3">
         <h2 className="text-lg font-black uppercase">06 Crew Data</h2>
-        <div className="relative w-64">
+        <div className="relative w-full sm:w-64">
           <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500" />
           <input
             value={searchQuery}
