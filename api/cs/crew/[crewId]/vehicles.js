@@ -7,6 +7,7 @@ import {
   getReviewByDriverId,
   saveReview,
 } from '../../../_lib/reviewStore.js';
+import { sendPushNotificationToDriver } from '../../../_lib/pushNotifications.js';
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
@@ -27,13 +28,19 @@ export default async function handler(req, res) {
       const hasAnyPerVehicleReview = Object.keys(vehicleReviews).length > 0;
       const allVehicles = driver.vehicles || [];
       const rcVerified = Boolean(
-        (driver.documents || []).find((d) => d.field === 'vehicle_rc' && d.verified)
+        (driver.documents || []).find(
+          (d) => (d.field === 'vehicle_rc' || d.field === 'vehicle_rc_front') && d.verified
+        )
       );
 
       const vehicles = allVehicles.map((v, idx) => {
         const rev = vehicleReviews[v.id];
         let fallbackRev = rev;
-        if (
+        if (v.kycStatus === 'approved') {
+          fallbackRev = { status: 'APPROVED', reason: '' };
+        } else if (v.kycStatus === 'rejected') {
+          fallbackRev = { status: 'REJECTED', reason: v.rejectionReason || rev?.reason || '' };
+        } else if (
           !fallbackRev &&
           !hasAnyPerVehicleReview &&
           allVehicles.length === 1 &&
@@ -59,18 +66,37 @@ export default async function handler(req, res) {
       if (!vehicle) return sendError(res, 404, 'Vehicle not found');
 
       const verified = status === 'APPROVED';
+      const nextDbKycStatus = verified ? 'approved' : 'rejected';
       const [prevReview] = await Promise.all([
         getReviewByDriverId(driver.id),
+        prisma.driverVehicle.update({
+          where: { id: vehicleId },
+          data: {
+            kycStatus: nextDbKycStatus,
+            rejectionReason: verified ? null : reason || null,
+          },
+        }),
         prisma.driverDocument.updateMany({
           where: {
             driverId: driver.id,
             field: {
               in: [
                 'vehicle_rc',
+                'vehicle_rc_front',
+                'vehicle_rc_back',
                 'insurance_document',
                 'pucc_document',
                 'permit_document',
                 'fitness_certificate',
+                'vehicle_fitness_certificate',
+                'vehicle_front',
+                'vehicle_back',
+                'vehicle_left',
+                'vehicle_right',
+                'vehicle_with_rider',
+                'vehicle_inside_photo',
+                'number_plate_photo',
+                'rental_agreement',
               ],
             },
           },
@@ -83,6 +109,7 @@ export default async function handler(req, res) {
       vehicleReviews[vehicleId] = {
         status,
         reason: status === 'APPROVED' ? '' : reason,
+        reviewedAt: new Date().toISOString(),
       };
       nextDetails.vehicles = vehicleReviews;
       if (status === 'APPROVED') {
@@ -91,6 +118,7 @@ export default async function handler(req, res) {
         nextDetails.vehicle = reason;
       }
 
+      const vehicleLabel = `Vehicle ${String(vehicle.vehicleNumber ?? idx + 1).padStart(2, '0')}`;
       await Promise.all([
         saveReview(driver.id, prevReview.rejectionReason, nextDetails),
         appendAuditLog({
@@ -100,6 +128,25 @@ export default async function handler(req, res) {
           section: 'VEHICLE',
           action: status,
           reason: status === 'APPROVED' ? '' : reason,
+        }),
+        sendPushNotificationToDriver(driver.id, {
+          title:
+            status === 'APPROVED'
+              ? `${vehicleLabel} Approved`
+              : status === 'BLOCKED'
+                ? `${vehicleLabel} Blocked`
+                : `${vehicleLabel} Rejected`,
+          body:
+            status === 'APPROVED'
+              ? `${vehicleLabel} KYC has been approved.`
+              : reason
+                ? `Reason: ${reason}`
+                : `${vehicleLabel} status updated to ${status}.`,
+          data: {
+            type: 'vehicle',
+            vehicleId,
+            status,
+          },
         }),
       ]);
 

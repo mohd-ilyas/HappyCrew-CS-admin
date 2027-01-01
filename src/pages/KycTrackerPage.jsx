@@ -1,7 +1,20 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Download, Eye, X } from 'lucide-react';
-import { toggleCrewStatus, updateKycStatusByCrewId } from '../services/csApi';
+import {
+  getFullKycRecordByCrewId,
+  toggleCrewStatus,
+  updateKycStatusByCrewId,
+} from '../services/csApi';
 import { exportCrewKycToExcel } from '../utils/exportCrewExcel';
+
+function isFriendsFamilyOwnership(value) {
+  const normalized = String(value || '').trim().toLowerCase();
+  return normalized.includes('friend');
+}
+
+function isRentOwnership(value) {
+  return String(value || '').trim().toLowerCase() === 'rent';
+}
 
 export default function KycTrackerPage({
   records,
@@ -25,6 +38,47 @@ export default function KycTrackerPage({
   const [statusFilter, setStatusFilter] = useState('PENDING');
   const [selectedExportCrewId, setSelectedExportCrewId] = useState('');
   const [exportingCrew, setExportingCrew] = useState(false);
+  const modalFetchSeqRef = useRef(0);
+
+  const livePersonalRecord = personalModal
+    ? records.find((r) => r.crewId === personalModal.crewId)
+    : null;
+  const activePersonalModal = personalModal
+    ? livePersonalRecord
+      ? { ...personalModal, ...livePersonalRecord, ...(livePersonalRecord.personalKyc || {}) }
+      : personalModal
+    : null;
+
+  const liveBankRecord = bankModal
+    ? records.find((r) => r.crewId === bankModal.crewId)
+    : null;
+  const activeBankModal = bankModal
+    ? liveBankRecord
+      ? { ...bankModal, ...liveBankRecord, ...(liveBankRecord.bankKyc || {}) }
+      : bankModal
+    : null;
+
+  const liveVehicleRecord = vehicleModal
+    ? records.find((r) => r.crewId === vehicleModal.crewId)
+    : null;
+  const activeVehicleMatch =
+    liveVehicleRecord && vehicleModal
+      ? (liveVehicleRecord.vehiclesList || liveVehicleRecord.vehicles || []).find(
+          (v) => v.vehicleId === vehicleModal.vehicleId
+        ) ||
+        liveVehicleRecord.vehicleKyc ||
+        {}
+      : null;
+  const activeVehicleModal = vehicleModal
+    ? liveVehicleRecord
+      ? {
+          ...vehicleModal,
+          ...liveVehicleRecord,
+          ...(activeVehicleMatch || {}),
+          vehicleStatus: activeVehicleMatch?.status || liveVehicleRecord.vehicleStatus,
+        }
+      : vehicleModal
+    : null;
 
   const updateRecord = (crewId, updated) => {
     setRecords((prev) =>
@@ -34,25 +88,81 @@ export default function KycTrackerPage({
 
   const handleOpenPersonal = (row) => {
     setModalError('');
-    setLoadingModal(false);
     setPersonalModal({ ...row, ...(row.personalKyc || {}) });
+    const reqSeq = ++modalFetchSeqRef.current;
+    setLoadingModal(true);
+    getFullKycRecordByCrewId(row.crewId)
+      .then((fresh) => {
+        if (!fresh || modalFetchSeqRef.current !== reqSeq) return;
+        updateRecord(row.crewId, fresh);
+        setPersonalModal((prev) =>
+          prev && prev.crewId === row.crewId
+            ? { ...fresh, ...(fresh.personalKyc || {}) }
+            : prev
+        );
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (modalFetchSeqRef.current === reqSeq) setLoadingModal(false);
+      });
   };
 
   const handleOpenBank = (row) => {
     setModalError('');
-    setLoadingModal(false);
     setBankModal({ ...row, ...(row.bankKyc || {}) });
+    const reqSeq = ++modalFetchSeqRef.current;
+    setLoadingModal(true);
+    getFullKycRecordByCrewId(row.crewId)
+      .then((fresh) => {
+        if (!fresh || modalFetchSeqRef.current !== reqSeq) return;
+        updateRecord(row.crewId, fresh);
+        setBankModal((prev) =>
+          prev && prev.crewId === row.crewId
+            ? { ...fresh, ...(fresh.bankKyc || {}) }
+            : prev
+        );
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (modalFetchSeqRef.current === reqSeq) setLoadingModal(false);
+      });
   };
 
   const handleOpenVehicle = (row, vehicleOverride = null) => {
     setModalError('');
-    setLoadingModal(false);
     const target = vehicleOverride || (row.vehiclesList && row.vehiclesList[0]) || row.vehicleKyc || {};
     setVehicleModal({
       ...row,
       ...target,
       vehicleStatus: target.status || row.vehicleStatus,
     });
+    const reqSeq = ++modalFetchSeqRef.current;
+    setLoadingModal(true);
+    getFullKycRecordByCrewId(row.crewId)
+      .then((fresh) => {
+        if (!fresh || modalFetchSeqRef.current !== reqSeq) return;
+        updateRecord(row.crewId, fresh);
+        const freshTarget =
+          (fresh.vehiclesList || fresh.vehicles || []).find(
+            (v) => v.vehicleId === target.vehicleId
+          ) ||
+          (fresh.vehiclesList && fresh.vehiclesList[0]) ||
+          fresh.vehicleKyc ||
+          {};
+        setVehicleModal((prev) =>
+          prev && prev.crewId === row.crewId
+            ? {
+                ...fresh,
+                ...freshTarget,
+                vehicleStatus: freshTarget.status || fresh.vehicleStatus,
+              }
+            : prev
+        );
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (modalFetchSeqRef.current === reqSeq) setLoadingModal(false);
+      });
   };
 
   const handleApprove = async (record, section) => {
@@ -521,11 +631,11 @@ export default function KycTrackerPage({
       </div>
 
       {/* ==================== 1. PERSONAL KYC MODAL ==================== */}
-      {personalModal && (
+      {activePersonalModal && (
         <div className="fixed inset-0 z-40 bg-black/60 flex items-center justify-center p-4">
           <div className="bg-white border-2 border-black w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-[5px_5px_0px_0px_#000]">
             <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase sticky top-0 z-10">
-              <span>Personal KYC — {personalModal.kycId}</span>
+              <span>Personal KYC — {activePersonalModal.kycId}</span>
               <button onClick={() => setPersonalModal(null)} className="cursor-pointer">
                 <X size={15} />
               </button>
@@ -534,7 +644,7 @@ export default function KycTrackerPage({
             <div className="p-4 space-y-4 font-mono text-xs">
               {loadingModal && (
                 <div className="p-2 text-center uppercase border border-black bg-neutral-50">
-                  Fetching Personal KYC for {personalModal.crewId}...
+                  Fetching Personal KYC for {activePersonalModal.crewId}...
                 </div>
               )}
               {modalError && (
@@ -544,32 +654,35 @@ export default function KycTrackerPage({
               <div className="border border-black p-3 space-y-2.5">
                 <div className="flex flex-col sm:flex-row gap-3 items-start">
                   <div className="flex-1 w-full space-y-2.5">
-                    <Field label="Full Name as per Aadhar" value={personalModal.fullName} />
+                    <Field label="Full Name as per Aadhar" value={activePersonalModal.fullName} />
                     <div className="grid grid-cols-2 gap-2.5">
-                      <Field label="Mobile Number" value={personalModal.mobile} />
-                      <Field label="Gmail [Optional]" value={personalModal.gmail || personalModal.email} />
+                      <Field label="Mobile Number" value={activePersonalModal.mobile} />
+                      <Field
+                        label="Gmail [Optional]"
+                        value={activePersonalModal.gmail || activePersonalModal.email || 'NULL'}
+                      />
                     </div>
-                    <Field label="UserName" value={personalModal.username} />
+                    <Field label="UserName" value={activePersonalModal.username} />
                   </div>
 
-                  {/* Top-Right Passport Size Live Profile Photo (Step 3) */}
+                  {/* Top-Right Passport Size Live Profile Photo */}
                   <div className="w-28 shrink-0 self-center sm:self-start">
                     <span className="block font-bold mb-1 text-[10px] uppercase text-center">
                       Live Photo
                     </span>
-                    {personalModal.profilePhotoUrl ? (
+                    {activePersonalModal.profilePhotoUrl ? (
                       <div
                         className="relative group cursor-pointer border-2 border-black bg-neutral-50 w-28 h-36 overflow-hidden"
                         onClick={() =>
                           setPreviewImage({
-                            label: 'Live Profile Photo (Step 3)',
-                            src: personalModal.profilePhotoUrl,
+                            label: 'Live Profile Photo',
+                            src: activePersonalModal.profilePhotoUrl,
                           })
                         }
                         title="Preview Live Profile Photo"
                       >
                         <img
-                          src={personalModal.profilePhotoUrl}
+                          src={activePersonalModal.profilePhotoUrl}
                           alt="Live Profile Photo"
                           className="w-full h-full object-cover"
                         />
@@ -588,24 +701,24 @@ export default function KycTrackerPage({
                 </div>
 
                 <div className="grid grid-cols-3 gap-2.5">
-                  <Field label="DOB" value={personalModal.dob} />
+                  <Field label="DOB" value={activePersonalModal.dob} />
                   <Field
                     label="AGE"
-                    value={personalModal.age || computeAgeFromDob(personalModal.dob)}
+                    value={activePersonalModal.age || computeAgeFromDob(activePersonalModal.dob)}
                   />
-                  <Field label="Your Gender" value={personalModal.gender} />
+                  <Field label="Your Gender" value={activePersonalModal.gender} />
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <Field
                     label="Languages Known"
                     value={
-                      personalModal.languagesKnown ||
-                      (Array.isArray(personalModal.languages)
-                        ? personalModal.languages.join(', ')
+                      activePersonalModal.languagesKnown ||
+                      (Array.isArray(activePersonalModal.languages)
+                        ? activePersonalModal.languages.join(', ')
                         : '')
                     }
                   />
-                  <Field label="Referral Code [If any]" value={personalModal.referralCode} />
+                  <Field label="Referral Code [If any]" value={activePersonalModal.referralCode} />
                 </div>
               </div>
 
@@ -613,49 +726,49 @@ export default function KycTrackerPage({
                 <div className="space-y-2">
                   <Field
                     label="Aadhar card Number"
-                    value={personalModal.aadharNumber || personalModal.aadhaarNumber}
+                    value={activePersonalModal.aadharNumber || activePersonalModal.aadhaarNumber}
                   />
                   <div className="grid grid-cols-2 gap-2.5">
                     <DocPreview
                       onPreview={setPreviewImage}
                       label="Aadhar card Upload (Front)"
-                      src={personalModal.aadharFrontUrl || personalModal.aadhaarFrontUrl}
+                      src={activePersonalModal.aadharFrontUrl || activePersonalModal.aadhaarFrontUrl}
                     />
                     <DocPreview
                       onPreview={setPreviewImage}
                       label="Aadhar card Upload (Back)"
-                      src={personalModal.aadharBackUrl || personalModal.aadhaarBackUrl}
+                      src={activePersonalModal.aadharBackUrl || activePersonalModal.aadhaarBackUrl}
                     />
                   </div>
                 </div>
 
                 <div className="space-y-2 pt-2 border-t border-black/20">
-                  <Field label="Pan card Number" value={personalModal.panNumber} />
+                  <Field label="Pan card Number" value={activePersonalModal.panNumber} />
                   <div className="grid grid-cols-2 gap-2.5">
-                    <DocPreview onPreview={setPreviewImage} label="Pan card Upload (Front)" src={personalModal.panFrontUrl} />
-                    <DocPreview onPreview={setPreviewImage} label="Pan card Upload (Back)" src={personalModal.panBackUrl} />
+                    <DocPreview onPreview={setPreviewImage} label="Pan card Upload (Front)" src={activePersonalModal.panFrontUrl} />
+                    <DocPreview onPreview={setPreviewImage} label="Pan card Upload (Back)" src={activePersonalModal.panBackUrl} />
                   </div>
                 </div>
 
                 <div className="space-y-2 pt-2 border-t border-black/20">
-                  <Field label="Driving License Number" value={personalModal.dlNumber} />
+                  <Field label="Driving License Number" value={activePersonalModal.dlNumber} />
                   <div className="grid grid-cols-2 gap-2.5">
-                    <DocPreview onPreview={setPreviewImage} label="DL Upload (Front)" src={personalModal.dlFrontUrl} />
-                    <DocPreview onPreview={setPreviewImage} label="DL Upload (Back)" src={personalModal.dlBackUrl} />
+                    <DocPreview onPreview={setPreviewImage} label="DL Upload (Front)" src={activePersonalModal.dlFrontUrl} />
+                    <DocPreview onPreview={setPreviewImage} label="DL Upload (Back)" src={activePersonalModal.dlBackUrl} />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-black/20">
-                  <DocPreview onPreview={setPreviewImage} label="Fitness Certificate Upload" src={personalModal.fitnessCertUrl} />
-                  <DocPreview onPreview={setPreviewImage} label="Police NOC Certificate Upload" src={personalModal.policeNocUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Fitness Certificate Upload" src={activePersonalModal.fitnessCertUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Police NOC Certificate Upload" src={activePersonalModal.policeNocUrl} />
                 </div>
               </div>
 
               <ModalActionButtons
-                isApproved={personalModal.personalStatus === 'APPROVED'}
-                isBlocked={Boolean(personalModal.isBlocked || personalModal.accountStatus === 'BLOCKED')}
-                onApprove={() => handleApprove(personalModal, 'personal')}
-                onReject={() => openReject(personalModal, 'personal')}
+                isApproved={activePersonalModal.personalStatus === 'APPROVED'}
+                isBlocked={Boolean(activePersonalModal.isBlocked || activePersonalModal.accountStatus === 'BLOCKED')}
+                onApprove={() => handleApprove(activePersonalModal, 'personal')}
+                onReject={() => openReject(activePersonalModal, 'personal')}
               />
             </div>
           </div>
@@ -663,11 +776,11 @@ export default function KycTrackerPage({
       )}
 
       {/* ==================== 2. BANK KYC MODAL ==================== */}
-      {bankModal && (
+      {activeBankModal && (
         <div className="fixed inset-0 z-40 bg-black/60 flex items-center justify-center p-4">
           <div className="bg-white border-2 border-black w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-[5px_5px_0px_0px_#000]">
             <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase sticky top-0 z-10">
-              <span>Bank KYC — {bankModal.kycId}</span>
+              <span>Bank KYC — {activeBankModal.kycId}</span>
               <button onClick={() => setBankModal(null)} className="cursor-pointer">
                 <X size={15} />
               </button>
@@ -676,7 +789,7 @@ export default function KycTrackerPage({
             <div className="p-4 space-y-3 font-mono text-xs">
               {loadingModal && (
                 <div className="p-2 text-center uppercase border border-black bg-neutral-50">
-                  Fetching Bank KYC for {bankModal.crewId}...
+                  Fetching Bank KYC for {activeBankModal.crewId}...
                 </div>
               )}
               {modalError && (
@@ -684,7 +797,7 @@ export default function KycTrackerPage({
               )}
 
               <div className="border border-black p-3 space-y-3">
-                <Field label="UPI ID [For PayOuts]" value={bankModal.upiId} />
+                <Field label="UPI ID [For PayOuts]" value={activeBankModal.upiId} />
 
                 <div className="pt-2 border-t border-black/20 space-y-2.5">
                   <div className="text-[10px] font-bold uppercase text-neutral-600">
@@ -692,22 +805,22 @@ export default function KycTrackerPage({
                   </div>
                   <Field
                     label="Bank Holder Name"
-                    value={bankModal.bankHolderName || bankModal.accountHolderName}
+                    value={activeBankModal.bankHolderName || activeBankModal.accountHolderName}
                   />
-                  <Field label="Account Number" value={bankModal.accountNumber} />
+                  <Field label="Account Number" value={activeBankModal.accountNumber} />
                   <div className="grid grid-cols-2 gap-2.5">
-                    <Field label="IFSC Code" value={bankModal.ifscCode} />
-                    <Field label="Bank Name" value={bankModal.bankName} />
+                    <Field label="IFSC Code" value={activeBankModal.ifscCode} />
+                    <Field label="Bank Name" value={activeBankModal.bankName} />
                   </div>
                 </div>
               </div>
 
               <ModalActionButtons
-                isApproved={bankModal.bankStatus === 'APPROVED'}
-                isBlocked={Boolean(bankModal.isBlocked || bankModal.accountStatus === 'BLOCKED')}
-                requiresPersonalApproval={bankModal.personalStatus !== 'APPROVED'}
-                onApprove={() => handleApprove(bankModal, 'bank')}
-                onReject={() => openReject(bankModal, 'bank')}
+                isApproved={activeBankModal.bankStatus === 'APPROVED'}
+                isBlocked={Boolean(activeBankModal.isBlocked || activeBankModal.accountStatus === 'BLOCKED')}
+                requiresPersonalApproval={activeBankModal.personalStatus !== 'APPROVED'}
+                onApprove={() => handleApprove(activeBankModal, 'bank')}
+                onReject={() => openReject(activeBankModal, 'bank')}
               />
             </div>
           </div>
@@ -715,12 +828,14 @@ export default function KycTrackerPage({
       )}
 
       {/* ==================== 3. VEHICLE KYC MODAL ==================== */}
-            {/* ==================== 3. VEHICLE KYC MODAL ==================== */}
-      {vehicleModal && (
+      {activeVehicleModal && (
         <div className="fixed inset-0 z-40 bg-black/60 flex items-center justify-center p-4">
           <div className="bg-white border-2 border-black w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-[5px_5px_0px_0px_#000]">
             <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase sticky top-0 z-10">
-              <span>Vehicle KYC — {vehicleModal.kycId}</span>
+              <span>
+                Vehicle KYC — {activeVehicleModal.kycId} • Vehicle {activeVehicleModal.serial || '01'} (
+                {activeVehicleModal.vehicleStatus || 'PENDING'})
+              </span>
               <button onClick={() => setVehicleModal(null)} className="cursor-pointer">
                 <X size={15} />
               </button>
@@ -729,7 +844,7 @@ export default function KycTrackerPage({
             <div className="p-4 space-y-4 font-mono text-xs">
               {loadingModal && (
                 <div className="p-2 text-center uppercase border border-black bg-neutral-50">
-                  Fetching Vehicle KYC for {vehicleModal.crewId}...
+                  Fetching Vehicle KYC for {activeVehicleModal.crewId}...
                 </div>
               )}
               {modalError && (
@@ -739,66 +854,66 @@ export default function KycTrackerPage({
               {/* RC & Registration */}
               <div className="border border-black p-3 space-y-2.5">
                 <div className="grid grid-cols-2 gap-2.5">
-                  <Field label="Vehicle Category" value={vehicleModal.vehicleCategory} />
-                  <Field label="Sub Category (Bike/Scooty/Auto/Car)" value={vehicleModal.subCategory} />
+                  <Field label="Vehicle Category" value={activeVehicleModal.vehicleCategory} />
+                  <Field label="Sub Category (Bike/Scooty/Auto/Car)" value={activeVehicleModal.subCategory} />
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
-                  <Field label="RC Number" value={vehicleModal.rcNumber} />
-                  <Field label="Chassis Number" value={vehicleModal.chassisNumber} />
+                  <Field label="RC Number" value={activeVehicleModal.rcNumber} />
+                  <Field label="Chassis Number" value={activeVehicleModal.chassisNumber} />
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
-                  <Field label="Maker Class as per RC" value={vehicleModal.makerClass} />
-                  <Field label="Brand Name" value={vehicleModal.brandName} />
+                  <Field label="Maker Class as per RC" value={activeVehicleModal.makerClass} />
+                  <Field label="Brand Name" value={activeVehicleModal.brandName} />
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
-                  <Field label="Date of Manufacture" value={vehicleModal.dateOfManufacture} />
-                  <Field label="Registration Date" value={vehicleModal.registrationDate} />
+                  <Field label="Date of Manufacture" value={activeVehicleModal.dateOfManufacture} />
+                  <Field label="Registration Date" value={activeVehicleModal.registrationDate} />
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
-                  <Field label="Fuel Type" value={vehicleModal.fuelType} />
-                  <Field label="Registration State" value={vehicleModal.registrationState} />
+                  <Field label="Fuel Type" value={activeVehicleModal.fuelType} />
+                  <Field label="Registration State" value={activeVehicleModal.registrationState} />
                 </div>
                 <div className="grid grid-cols-3 gap-2.5">
-                  <Field label="Passenger Capacity" value={vehicleModal.passengerCapacity} />
-                  <Field label="Vehicle Color" value={vehicleModal.vehicleColor} />
-                  <Field label="AC Available" value={vehicleModal.acAvailable} />
+                  <Field label="Passenger Capacity" value={activeVehicleModal.passengerCapacity} />
+                  <Field label="Vehicle Color" value={activeVehicleModal.vehicleColor} />
+                  <Field label="AC Available" value={activeVehicleModal.acAvailable} />
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <DocPreview
                     onPreview={setPreviewImage}
                     label="RC Upload (Front)"
-                    src={vehicleModal.rcFrontUrl || vehicleModal.rcUploadUrl}
+                    src={activeVehicleModal.rcFrontUrl || activeVehicleModal.rcUploadUrl}
                   />
                   <DocPreview
                     onPreview={setPreviewImage}
                     label="RC Upload (Back)"
-                    src={vehicleModal.rcBackUrl}
+                    src={activeVehicleModal.rcBackUrl}
                   />
                 </div>
               </div>
 
               {/* Ownership (Own | Friends / Family | Rent) */}
               <div className="border border-black p-3 space-y-2.5">
-                <Field label="Ownership Type" value={vehicleModal.ownershipType} />
+                <Field label="Ownership Type" value={activeVehicleModal.ownershipType} />
 
                 {/* Owner Details (if Own / Friends / Family) */}
-                {(vehicleModal.ownershipType === 'OWN' ||
-                  vehicleModal.ownershipType === 'FRIENDS_FAMILY' ||
-                  vehicleModal.ownerName) && (
+                {(String(activeVehicleModal.ownershipType || '').trim().toUpperCase() === 'OWN' ||
+                  isFriendsFamilyOwnership(activeVehicleModal.ownershipType) ||
+                  activeVehicleModal.ownerName) && (
                   <div className="space-y-2.5 pt-2 border-t border-black/20">
                     <div className="grid grid-cols-2 gap-2.5">
-                      <Field label="Owner Name" value={vehicleModal.ownerName} />
-                      <Field label="Owner Aadhar Number" value={vehicleModal.ownerAadharNumber} />
+                      <Field label="Owner Name" value={activeVehicleModal.ownerName} />
+                      <Field label="Owner Aadhar Number" value={activeVehicleModal.ownerAadharNumber} />
                     </div>
                     <div className="grid grid-cols-2 gap-2.5">
-                      <Field label="Owner Mobile Number" value={vehicleModal.ownerMobileNumber} />
-                      <Field label="Owner Relationship" value={vehicleModal.ownerRelationship} />
+                      <Field label="Owner Mobile Number" value={activeVehicleModal.ownerMobileNumber} />
+                      <Field label="Owner Relationship" value={activeVehicleModal.ownerRelationship} />
                     </div>
                     <Field
                       label="Owner Consent"
                       value={
-                        vehicleModal.ownerConsent !== undefined
-                          ? vehicleModal.ownerConsent
+                        activeVehicleModal.ownerConsent !== undefined
+                          ? activeVehicleModal.ownerConsent
                             ? 'CONFIRMED'
                             : 'PENDING'
                           : null
@@ -808,18 +923,18 @@ export default function KycTrackerPage({
                 )}
 
                 {/* Rental Agency Details (if Rent) */}
-                {(vehicleModal.ownershipType === 'RENT' || vehicleModal.rentalAgencyName) && (
+                {(isRentOwnership(activeVehicleModal.ownershipType) || activeVehicleModal.rentalAgencyName) && (
                   <div className="space-y-2.5 pt-2 border-t border-black/20">
                     <div className="grid grid-cols-2 gap-2.5">
-                      <Field label="Rental Agency Name" value={vehicleModal.rentalAgencyName} />
-                      <Field label="Rental Agency Manager Name" value={vehicleModal.rentalAgencyManagerName} />
+                      <Field label="Rental Agency Name" value={activeVehicleModal.rentalAgencyName} />
+                      <Field label="Rental Agency Manager Name" value={activeVehicleModal.rentalAgencyManagerName} />
                     </div>
                     <div className="grid grid-cols-2 gap-2.5">
-                      <Field label="Rental Agency Number" value={vehicleModal.rentalAgencyNumber} />
-                      <Field label="Agreement Expiry Date" value={vehicleModal.agreementExpiryDate} />
+                      <Field label="Rental Agency Number" value={activeVehicleModal.rentalAgencyNumber} />
+                      <Field label="Agreement Expiry Date" value={activeVehicleModal.agreementExpiryDate} />
                     </div>
-                    <Field label="Rental Agency Address" value={vehicleModal.rentalAgencyAddress} />
-                    <DocPreview onPreview={setPreviewImage} label="Rental Agency Agreement" src={vehicleModal.rentalAgencyAgreementUrl} />
+                    <Field label="Rental Agency Address" value={activeVehicleModal.rentalAgencyAddress} />
+                    <DocPreview onPreview={setPreviewImage} label="Rental Agency Agreement" src={activeVehicleModal.rentalAgencyAgreementUrl} />
                   </div>
                 )}
               </div>
@@ -831,23 +946,26 @@ export default function KycTrackerPage({
                   <DocPreview
                     onPreview={setPreviewImage}
                     label="Vehicle Number Plate [Either Front or Back]"
-                    src={vehicleModal.numberPlateUrl || vehicleModal.profilePhotoUrl}
+                    src={activeVehicleModal.numberPlateUrl}
                   />
-                  <DocPreview onPreview={setPreviewImage} label="Front View" src={vehicleModal.frontViewUrl} />
-                  <DocPreview onPreview={setPreviewImage} label="Back View" src={vehicleModal.backViewUrl} />
-                  <DocPreview onPreview={setPreviewImage} label="Left Side" src={vehicleModal.leftSideUrl} />
-                  <DocPreview onPreview={setPreviewImage} label="Right Side" src={vehicleModal.rightSideUrl} />
-                  <DocPreview onPreview={setPreviewImage} label="Inside Photo" src={vehicleModal.vehicleInsideUrl} />
-                  <DocPreview onPreview={setPreviewImage} label="Front View with Rider" src={vehicleModal.frontViewWithRiderUrl} />
-                  <DocPreview onPreview={setPreviewImage} label="Number Plate" src={vehicleModal.numberPlateUrl} />
-                  <DocPreview onPreview={setPreviewImage} label="Fitness Certificate" src={vehicleModal.vehicleFitnessCertUrl} />
-                  {(vehicleModal.insideViewUrl || vehicleModal.vehicleCategory === '4 Wheeler') && (
-                    <DocPreview onPreview={setPreviewImage} label="Vehicle Inside Photo" src={vehicleModal.insideViewUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Front View" src={activeVehicleModal.frontViewUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Back View" src={activeVehicleModal.backViewUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Left Side" src={activeVehicleModal.leftSideUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Right Side" src={activeVehicleModal.rightSideUrl} />
+                  <DocPreview onPreview={setPreviewImage} label="Front View with Rider" src={activeVehicleModal.frontViewWithRiderUrl} />
+                  {(activeVehicleModal.insideViewUrl ||
+                    activeVehicleModal.vehicleInsideUrl ||
+                    activeVehicleModal.vehicleCategory === '4 Wheeler') && (
+                    <DocPreview
+                      onPreview={setPreviewImage}
+                      label="Vehicle Inside Photo"
+                      src={activeVehicleModal.insideViewUrl || activeVehicleModal.vehicleInsideUrl}
+                    />
                   )}
                 </div>
               </div>
 
-              {vehicleModal.vehicleFitnessCertUrl && (
+              {activeVehicleModal.vehicleFitnessCertUrl && (
                 <div className="border border-black p-3 space-y-2.5">
                   <div className="text-[10px] font-bold uppercase">
                     Vehicle Fitness Certificate (&gt;15 Years)
@@ -855,7 +973,7 @@ export default function KycTrackerPage({
                   <DocPreview
                     onPreview={setPreviewImage}
                     label="Vehicle Fitness Certificate"
-                    src={vehicleModal.vehicleFitnessCertUrl}
+                    src={activeVehicleModal.vehicleFitnessCertUrl}
                   />
                 </div>
               )}
@@ -864,29 +982,39 @@ export default function KycTrackerPage({
               <div className="border border-black p-3 space-y-2.5">
                 <div className="text-[10px] font-bold uppercase">Insurance Details</div>
                 <div className="grid grid-cols-2 gap-2.5">
-                  <Field label="Has Insurance" value={vehicleModal.hasInsurance} />
+                  <Field label="Has Insurance" value={activeVehicleModal.hasInsurance} />
                   <Field
                     label="Insurance Responsibility Acknowledgement"
-                    value={vehicleModal.insuranceAcknowledgement}
+                    value={activeVehicleModal.insuranceAcknowledgement}
                   />
                 </div>
-                {(vehicleModal.insuranceProvider || vehicleModal.policyNumber || vehicleModal.insuranceDocUrl) && (
+                {(activeVehicleModal.insuranceProvider ||
+                  activeVehicleModal.policyNumber ||
+                  activeVehicleModal.insuranceExpiryDate ||
+                  activeVehicleModal.insuranceDocUrl) && (
                   <>
-                    <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-black/20">
-                      <Field label="Provider Name" value={vehicleModal.insuranceProvider} />
-                      <Field label="Policy Number" value={vehicleModal.policyNumber} />
+                    <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-black/20">
+                      <Field label="Provider Name" value={activeVehicleModal.insuranceProvider} />
+                      <Field label="Policy Number" value={activeVehicleModal.policyNumber} />
+                      <Field label="Expiry Date" value={activeVehicleModal.insuranceExpiryDate} />
                     </div>
-                    <DocPreview onPreview={setPreviewImage} label="Insurance Document Upload" src={vehicleModal.insuranceDocUrl} />
+                    {activeVehicleModal.insuranceDocUrl ? (
+                      <DocPreview
+                        onPreview={setPreviewImage}
+                        label="Insurance Document Upload"
+                        src={activeVehicleModal.insuranceDocUrl}
+                      />
+                    ) : null}
                   </>
                 )}
               </div>
 
               <ModalActionButtons
-                isApproved={vehicleModal.vehicleStatus === 'APPROVED'}
-                isBlocked={Boolean(vehicleModal.isBlocked || vehicleModal.accountStatus === 'BLOCKED')}
-                requiresPersonalApproval={vehicleModal.personalStatus !== 'APPROVED'}
-                onApprove={() => handleApprove(vehicleModal, 'vehicle')}
-                onReject={() => openReject(vehicleModal, 'vehicle')}
+                isApproved={activeVehicleModal.vehicleStatus === 'APPROVED'}
+                isBlocked={Boolean(activeVehicleModal.isBlocked || activeVehicleModal.accountStatus === 'BLOCKED')}
+                requiresPersonalApproval={activeVehicleModal.personalStatus !== 'APPROVED'}
+                onApprove={() => handleApprove(activeVehicleModal, 'vehicle')}
+                onReject={() => openReject(activeVehicleModal, 'vehicle')}
               />
             </div>
           </div>

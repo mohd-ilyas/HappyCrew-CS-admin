@@ -93,7 +93,22 @@ function formatDate(value) {
   });
 }
 
-function buildPublicDocUrl(storagePath) {
+function maskSyntheticEmail(email) {
+  if (!email) return '';
+  const trimmed = String(email).trim();
+  if (!trimmed || trimmed.toLowerCase().endsWith('@drivers.happycrew.in')) {
+    return '';
+  }
+  return trimmed;
+}
+
+function getDocVersionMs(updatedAt) {
+  if (!updatedAt) return 0;
+  const ms = new Date(updatedAt).getTime();
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function buildPublicDocUrl(storagePath, updatedAt = null) {
   if (!storagePath) return '';
   if (storagePath.startsWith('http://') || storagePath.startsWith('https://')) {
     return storagePath;
@@ -103,15 +118,28 @@ function buildPublicDocUrl(storagePath) {
   if (!supabaseUrl) return storagePath;
   const cleanBase = supabaseUrl.replace(/\/+$/, '');
   const cleanPath = storagePath.replace(/^\/+/, '');
-  return `${cleanBase}/storage/v1/object/public/${bucket}/${cleanPath}`;
+  const versionMs = getDocVersionMs(updatedAt);
+  const baseUrl = `${cleanBase}/storage/v1/object/public/${bucket}/${cleanPath}`;
+  return versionMs > 0 ? `${baseUrl}?v=${versionMs}` : baseUrl;
 }
 
-const signedUrlCache = new Map(); // cleanPath -> { url, expiresAt }
+const signedUrlCache = new Map(); // `${cleanPath}:${versionMs}` -> { url, expiresAt }
 const SIGNED_URL_CACHE_TTL_MS = 45 * 60 * 1000; // 45 mins (tokens live 60 mins)
+
+function evictOlderSignedUrlVersions(cleanPath, currentCacheKey) {
+  const prefix = `${cleanPath}:`;
+  for (const key of signedUrlCache.keys()) {
+    if (key.startsWith(prefix) && key !== currentCacheKey) {
+      signedUrlCache.delete(key);
+    }
+  }
+}
 
 export async function resolveDocUrlsMap(documents = []) {
   const urlMap = {};
   const pathsToSign = [];
+  const versionByCleanPath = new Map();
+  const seenCleanPaths = new Set();
   const now = Date.now();
 
   for (const doc of documents) {
@@ -120,13 +148,20 @@ export async function resolveDocUrlsMap(documents = []) {
       urlMap[doc.storagePath] = doc.storagePath;
     } else {
       const cleanPath = doc.storagePath.replace(/^\/+/, '');
-      const cached = signedUrlCache.get(cleanPath);
+      const versionMs = getDocVersionMs(doc.updatedAt);
+      const cacheKey = `${cleanPath}:${versionMs}`;
+      evictOlderSignedUrlVersions(cleanPath, cacheKey);
+      const cached = signedUrlCache.get(cacheKey);
       if (cached && cached.expiresAt > now) {
         urlMap[doc.storagePath] = cached.url;
         urlMap[cleanPath] = cached.url;
       } else {
-        pathsToSign.push(cleanPath);
-        urlMap[doc.storagePath] = buildPublicDocUrl(doc.storagePath);
+        if (!seenCleanPaths.has(cleanPath)) {
+          seenCleanPaths.add(cleanPath);
+          pathsToSign.push(cleanPath);
+          versionByCleanPath.set(cleanPath, versionMs);
+        }
+        urlMap[doc.storagePath] = buildPublicDocUrl(doc.storagePath, doc.updatedAt);
       }
     }
   }
@@ -140,9 +175,12 @@ export async function resolveDocUrlsMap(documents = []) {
         const expiresAt = now + SIGNED_URL_CACHE_TTL_MS;
         for (const item of data) {
           if (item?.path && item?.signedUrl) {
-            signedUrlCache.set(item.path, { url: item.signedUrl, expiresAt });
-            urlMap[item.path] = item.signedUrl;
-            urlMap[`/${item.path}`] = item.signedUrl;
+            const cleanItemPath = item.path.replace(/^\/+/, '');
+            const versionMs = versionByCleanPath.get(cleanItemPath) ?? 0;
+            const cacheKey = `${cleanItemPath}:${versionMs}`;
+            signedUrlCache.set(cacheKey, { url: item.signedUrl, expiresAt });
+            urlMap[cleanItemPath] = item.signedUrl;
+            urlMap[`/${cleanItemPath}`] = item.signedUrl;
           }
         }
       }
@@ -170,7 +208,8 @@ export function mapOnboardingToAdminStatus(onboardingStatus) {
 export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
   const docsByField = {};
   for (const doc of driver.documents || []) {
-    const resolvedUrl = signedUrlMap[doc.storagePath] || buildPublicDocUrl(doc.storagePath);
+    const resolvedUrl =
+      signedUrlMap[doc.storagePath] || buildPublicDocUrl(doc.storagePath, doc.updatedAt);
     docsByField[doc.field] = {
       ...doc,
       url: resolvedUrl,
@@ -281,6 +320,7 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
           : 'REJECTED';
 
   const crewKey = driver.crewId || driver.id;
+  const visibleEmail = maskSyntheticEmail(driver.email);
 
   return {
     id: driver.id,
@@ -289,8 +329,8 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
     driverId: driver.id,
     fullName: (driver.fullName || '').toUpperCase(),
     mobile: driver.mobile || '',
-    email: driver.email || '',
-    gmail: driver.email || '',
+    email: visibleEmail,
+    gmail: visibleEmail,
     username: driver.username || '',
     gender: driver.gender || '',
     dob: driver.dob ? formatDate(driver.dob) : '',
@@ -406,7 +446,18 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
           agreementExpiryDate: primaryVehicle.agreementExpiryDate
             ? formatDate(primaryVehicle.agreementExpiryDate)
             : '',
-          fitnessCertStatus: docsByField.fitness_certificate?.verified ? 'VERIFIED' : 'PENDING',
+          fitnessCertStatus:
+            docsByField.vehicle_fitness_certificate?.verified || docsByField.fitness_certificate?.verified
+              ? 'VERIFIED'
+              : 'PENDING',
+          hasInsurance:
+            typeof primaryVehicle.hasInsurance === 'boolean'
+              ? primaryVehicle.hasInsurance
+                ? 'YES'
+                : 'NO'
+              : '—',
+          insuranceAcknowledgement: primaryVehicle.insuranceAcknowledgement ? 'CONFIRMED' : 'PENDING',
+          vehicleFitnessCertUrl: docsByField.vehicle_fitness_certificate?.url || '',
           insuranceProvider: primaryVehicle.insuranceProvider || '',
           policyNumber: primaryVehicle.insurancePolicyNumber || '',
           insuranceExpiryDate: primaryVehicle.insuranceExpiryDate
@@ -426,8 +477,10 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
           permitExpiryDate: primaryVehicle.permitExpiryDate
             ? formatDate(primaryVehicle.permitExpiryDate)
             : '',
-          rcUrl: docsByField.vehicle_rc?.url || '',
-          rcUploadUrl: docsByField.vehicle_rc?.url || '',
+          rcUrl: docsByField.vehicle_rc_front?.url || docsByField.vehicle_rc?.url || '',
+          rcUploadUrl: docsByField.vehicle_rc_front?.url || docsByField.vehicle_rc?.url || '',
+          rcFrontUrl: docsByField.vehicle_rc_front?.url || docsByField.vehicle_rc?.url || '',
+          rcBackUrl: docsByField.vehicle_rc_back?.url || '',
           insuranceUrl: docsByField.insurance_document?.url || '',
           insuranceDocUrl: docsByField.insurance_document?.url || '',
           puccUrl: docsByField.pucc_document?.url || '',
@@ -443,6 +496,8 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
           leftSideUrl: docsByField.vehicle_left?.url || '',
           rightSideUrl: docsByField.vehicle_right?.url || '',
           frontViewWithRiderUrl: docsByField.vehicle_with_rider?.url || '',
+          vehicleInsideUrl: docsByField.vehicle_inside_photo?.url || '',
+          insideViewUrl: docsByField.vehicle_inside_photo?.url || '',
           numberPlateUrl: docsByField.number_plate_photo?.url || '',
         }
       : {
@@ -455,7 +510,7 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
         },
     documents: (driver.documents || []).map((doc) => ({
       ...doc,
-      url: signedUrlMap[doc.storagePath] || buildPublicDocUrl(doc.storagePath),
+      url: signedUrlMap[doc.storagePath] || buildPublicDocUrl(doc.storagePath, doc.updatedAt),
     })),
     vehicles: vehiclesList,
     vehiclesList,
@@ -465,7 +520,6 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
 export function mapDriverToCrewRow(driver, referralContext = null) {
   const crewKey = driver.crewId || driver.id;
   const allVehicles = driver.vehicles || [];
-  const kycStatus = mapOnboardingToAdminStatus(driver.onboardingStatus);
   const rejDetails =
     driver.rejectionDetails && typeof driver.rejectionDetails === 'object'
       ? driver.rejectionDetails
@@ -547,7 +601,7 @@ export function mapDriverToCrewRow(driver, referralContext = null) {
     joinedOn: formatDate(driver.createdAt),
     fullName: (driver.fullName || '').toUpperCase(),
     number: driver.mobile || '',
-    email: driver.email || '',
+    email: maskSyntheticEmail(driver.email),
     username: driver.username || '',
     noOfVehicles: approvedVehicleCount,
     vehiclesKyc: approvedVehicleCount > 0 ? 'VERIFIED' : vehicleStatus || 'PENDING',
@@ -591,7 +645,8 @@ export function mapVehicleToCrewVehicle(
 ) {
   const docsByField = {};
   for (const doc of documents) {
-    docsByField[doc.field] = signedUrlMap[doc.storagePath] || buildPublicDocUrl(doc.storagePath);
+    docsByField[doc.field] =
+      signedUrlMap[doc.storagePath] || buildPublicDocUrl(doc.storagePath, doc.updatedAt);
   }
 
   const subCatLabel = formatExactLabel(

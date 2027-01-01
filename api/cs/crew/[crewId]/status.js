@@ -7,6 +7,7 @@ import {
   getReviewByDriverId,
   saveReview,
 } from '../../../_lib/reviewStore.js';
+import { sendPushNotificationToDriver } from '../../../_lib/pushNotifications.js';
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
@@ -60,6 +61,18 @@ export default async function handler(req, res) {
         section: 'ACCOUNT',
         action: nextBlocked ? 'BLOCKED' : 'UNBLOCKED',
         reason,
+      }),
+      sendPushNotificationToDriver(driver.id, {
+        title: nextBlocked ? 'Account Blocked' : 'Account Reactivated',
+        body: nextBlocked
+          ? reason
+            ? `Your account has been blocked. Reason: ${reason}`
+            : 'Your account has been blocked by Happy Crew support.'
+          : 'Your Happy Crew account has been unblocked.',
+        data: {
+          type: 'account_status',
+          status: nextBlocked ? 'BLOCKED' : 'ACTIVE',
+        },
       }),
     ]);
 

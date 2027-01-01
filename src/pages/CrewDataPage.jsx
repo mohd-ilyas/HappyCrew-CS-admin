@@ -364,7 +364,7 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
               {/* Ownership */}
               <div className="border border-black p-3 space-y-2.5">
                 <CrewField label="Ownership Type" value={(selectedVehicle.ownershipType || '').toUpperCase()} />
-                {String(selectedVehicle.ownershipType || '').toLowerCase() === 'friends_family' && (
+                {String(selectedVehicle.ownershipType || '').toLowerCase().includes('friend') && (
                   <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-black/20">
                     <CrewField label="Owner Name" value={selectedVehicle.ownerName} />
                     <CrewField label="Owner Aadhar" value={selectedVehicle.ownerAadharNumber} />
@@ -372,7 +372,7 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
                     <CrewField label="Owner Relationship" value={selectedVehicle.ownerRelationship} />
                   </div>
                 )}
-                {String(selectedVehicle.ownershipType || '').toLowerCase() === 'rent' && (
+                {String(selectedVehicle.ownershipType || '').trim().toLowerCase() === 'rent' && (
                   <div className="space-y-2.5 pt-2 border-t border-black/20">
                     <div className="grid grid-cols-2 gap-2.5">
                       <CrewField label="Rental Agency Name" value={selectedVehicle.rentalAgencyName} />
@@ -394,14 +394,20 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
               <div className="border border-black p-3">
                 <div className="text-[10px] font-bold uppercase mb-2">Vehicle Photos</div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  <CrewDocPreview onPreview={setPreviewImage} label="Vehicle Number Plate [Either Front or Back]" src={selectedVehicle.numberPlateUrl} />
                   <CrewDocPreview onPreview={setPreviewImage} label="Front View" src={selectedVehicle.frontViewUrl} />
                   <CrewDocPreview onPreview={setPreviewImage} label="Back View" src={selectedVehicle.backViewUrl} />
                   <CrewDocPreview onPreview={setPreviewImage} label="Left Side" src={selectedVehicle.leftSideUrl} />
                   <CrewDocPreview onPreview={setPreviewImage} label="Right Side" src={selectedVehicle.rightSideUrl} />
                   <CrewDocPreview onPreview={setPreviewImage} label="With Rider" src={selectedVehicle.frontViewWithRiderUrl} />
-                  <CrewDocPreview onPreview={setPreviewImage} label="Vehicle Number Plate [Either Front or Back]" src={selectedVehicle.numberPlateUrl} />
-                  {(selectedVehicle.insideViewUrl || selectedVehicle.vehicleCategory === '4 Wheeler') && (
-                    <CrewDocPreview onPreview={setPreviewImage} label="Vehicle Inside Photo" src={selectedVehicle.insideViewUrl} />
+                  {(selectedVehicle.insideViewUrl ||
+                    selectedVehicle.vehicleInsideUrl ||
+                    selectedVehicle.vehicleCategory === '4 Wheeler') && (
+                    <CrewDocPreview
+                      onPreview={setPreviewImage}
+                      label="Vehicle Inside Photo"
+                      src={selectedVehicle.insideViewUrl || selectedVehicle.vehicleInsideUrl}
+                    />
                   )}
                 </div>
               </div>
@@ -536,7 +542,10 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
                     <CrewField label="Full Name as per Aadhar" value={personalModal.fullName} />
                     <div className="grid grid-cols-2 gap-2.5">
                       <CrewField label="Mobile Number" value={personalModal.mobile} />
-                      <CrewField label="Gmail [Optional]" value={personalModal.gmail || personalModal.email} />
+                      <CrewField
+                        label="Gmail [Optional]"
+                        value={personalModal.gmail || personalModal.email || 'NULL'}
+                      />
                     </div>
                     <CrewField label="UserName" value={personalModal.username} />
                   </div>
@@ -615,6 +624,10 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
                     <CrewDocPreview onPreview={setPreviewImage} label="DL Back" src={personalModal.dlBackUrl} />
                   </div>
                 </div>
+                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-black/20">
+                  <CrewDocPreview onPreview={setPreviewImage} label="Fitness Certificate" src={personalModal.fitnessCertUrl} />
+                  <CrewDocPreview onPreview={setPreviewImage} label="Police NOC" src={personalModal.policeNocUrl} />
+                </div>
               </div>
             </div>
           </div>
@@ -644,9 +657,10 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
                   value={bankModal.bankHolderName || bankModal.accountHolderName}
                 />
                 <CrewField label="Account Number" value={bankModal.accountNumber} />
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-3 gap-2.5">
                   <CrewField label="IFSC Code" value={bankModal.ifscCode} />
                   <CrewField label="Bank Name" value={bankModal.bankName} />
+                  <CrewField label="Branch Name" value={bankModal.branchName} />
                 </div>
               </div>
             </div>

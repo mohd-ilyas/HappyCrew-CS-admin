@@ -303,34 +303,51 @@ export default function DeletedVehiclesPage({ records, accounts = [] }) {
                 Account Deleted • Ride history & vehicle records preserved • Pending wallet balance cleared
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 border border-black p-3 bg-neutral-50">
-                <DetailField label="Crew ID" value={selectedAccount.crewId} />
-                <DetailField label="Full Name" value={selectedAccount.fullName} />
-                <DetailField label="Username" value={selectedAccount.username} />
-                <DetailField label="Mobile" value={selectedAccount.mobile} />
-                <DetailField label="Email" value={selectedAccount.email} />
-                <DetailField label="Deleted At" value={selectedAccount.deletedAt} />
-                <DetailField
-                  label="Gender"
-                  value={
-                    selectedAccount.fullRecord?.gender ||
-                    selectedAccount.accountSnapshot?.gender
-                  }
-                />
-                <DetailField label="DOB" value={selectedAccount.fullRecord?.dob} />
-                <DetailField
-                  label="Languages"
-                  value={selectedAccount.fullRecord?.languagesKnown}
-                />
-                <DetailField
-                  label="Referral Code"
-                  value={
-                    selectedAccount.fullRecord?.referralCode ||
-                    selectedAccount.accountSnapshot?.referralCode
-                  }
-                />
-                <DetailField label="Personal KYC" value={selectedAccount.personalStatus} />
-                <DetailField label="Bank KYC" value={selectedAccount.bankStatus} />
+              <div className="flex flex-col sm:flex-row gap-3 border border-black p-3 bg-neutral-50">
+                <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  <DetailField label="Crew ID" value={selectedAccount.crewId} />
+                  <DetailField label="Full Name" value={selectedAccount.fullName} />
+                  <DetailField label="Username" value={selectedAccount.username} />
+                  <DetailField label="Mobile" value={selectedAccount.mobile} />
+                  <DetailField label="Email" value={selectedAccount.email} />
+                  <DetailField label="Deleted At" value={selectedAccount.deletedAt} />
+                  <DetailField
+                    label="Gender"
+                    value={
+                      selectedAccount.fullRecord?.gender ||
+                      selectedAccount.accountSnapshot?.gender
+                    }
+                  />
+                  <DetailField label="DOB" value={selectedAccount.fullRecord?.dob} />
+                  <DetailField
+                    label="Languages"
+                    value={selectedAccount.fullRecord?.languagesKnown}
+                  />
+                  <DetailField
+                    label="Referral Code"
+                    value={
+                      selectedAccount.fullRecord?.referralCode ||
+                      selectedAccount.accountSnapshot?.referralCode
+                    }
+                  />
+                  <DetailField label="Personal KYC" value={selectedAccount.personalStatus} />
+                  <DetailField label="Bank KYC" value={selectedAccount.bankStatus} />
+                </div>
+                {selectedAccount.fullRecord?.personalKyc?.profilePhotoUrl ? (
+                  <a
+                    href={selectedAccount.fullRecord.personalKyc.profilePhotoUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-24 h-32 shrink-0 border-2 border-black bg-white overflow-hidden self-center sm:self-start"
+                    title="Open Live Profile Photo"
+                  >
+                    <img
+                      src={selectedAccount.fullRecord.personalKyc.profilePhotoUrl}
+                      alt="Live Profile Photo"
+                      className="w-full h-full object-cover"
+                    />
+                  </a>
+                ) : null}
               </div>
 
               {selectedAccount.fullRecord?.personalKyc ? (
@@ -489,12 +506,20 @@ export default function DeletedVehiclesPage({ records, accounts = [] }) {
                   value={selectedRecord.vehicleSnapshot?.insurancePolicyNumber}
                 />
                 <DetailField
-                  label="PUCC Number"
-                  value={selectedRecord.vehicleSnapshot?.puccNumber}
+                  label="Has Insurance"
+                  value={
+                    typeof selectedRecord.vehicleSnapshot?.hasInsurance === 'boolean'
+                      ? selectedRecord.vehicleSnapshot.hasInsurance
+                        ? 'YES'
+                        : 'NO'
+                      : '—'
+                  }
                 />
                 <DetailField
-                  label="Permit Number"
-                  value={selectedRecord.vehicleSnapshot?.permitNumber}
+                  label="Insurance Ack"
+                  value={
+                    selectedRecord.vehicleSnapshot?.insuranceAcknowledgement ? 'CONFIRMED' : 'PENDING'
+                  }
                 />
                 <DetailField
                   label="Passenger Capacity"
@@ -503,6 +528,10 @@ export default function DeletedVehiclesPage({ records, accounts = [] }) {
                 <DetailField
                   label="Owner Name"
                   value={selectedRecord.vehicleSnapshot?.ownerName}
+                />
+                <DetailField
+                  label="Rental Agency"
+                  value={selectedRecord.vehicleSnapshot?.rentalAgencyName}
                 />
               </div>
             </div>

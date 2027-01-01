@@ -155,7 +155,7 @@ export async function exportCrewKycToExcel(recordRow) {
   addKeyValueRow(personalSheet, 'Crew ID', record.crewId);
   addKeyValueRow(personalSheet, 'Full Name (as per Aadhaar)', record.fullName);
   addKeyValueRow(personalSheet, 'Mobile Number', record.mobile);
-  addKeyValueRow(personalSheet, 'Email Address', record.email || '—');
+  addKeyValueRow(personalSheet, 'Email Address', record.email || 'NULL');
   addKeyValueRow(personalSheet, 'Username', record.username);
   addKeyValueRow(personalSheet, 'Gender', record.gender);
   addKeyValueRow(personalSheet, 'Date of Birth', record.dob);
@@ -276,20 +276,28 @@ export async function exportCrewKycToExcel(recordRow) {
       addKeyValueRow(vehicleSheet, 'Insurance Acknowledgement', v.insuranceAcknowledgement);
 
       const vehicleDocs = [
-        ['RC Upload', v.rcUploadUrl || v.rcUrl],
-        ['Vehicle Number Plate [Either Front or Back]', v.numberPlateUrl || v.profilePhotoUrl],
+        ['RC Upload (Front)', v.rcFrontUrl || v.rcUploadUrl || v.rcUrl],
+        ['RC Upload (Back)', v.rcBackUrl],
+        ['Vehicle Number Plate [Either Front or Back]', v.numberPlateUrl],
         ['Front View', v.frontViewUrl],
         ['Back View', v.backViewUrl],
         ['Left Side', v.leftSideUrl],
         ['Right Side', v.rightSideUrl],
         ['Front View with Rider', v.frontViewWithRiderUrl],
-        ['Vehicle Inside Photo', v.insideViewUrl],
+        ['Vehicle Inside Photo', v.insideViewUrl || v.vehicleInsideUrl],
         ['Vehicle Fitness Certificate', v.vehicleFitnessCertUrl],
+        ['Insurance Document', v.insuranceDocUrl || v.insuranceUrl],
         ['Rental Agency Agreement', v.rentalAgencyAgreementUrl],
       ];
 
       for (const [label, url] of vehicleDocs) {
-        if (url || !label.includes('Inside') && !label.includes('Fitness') && !label.includes('Rental')) {
+        if (
+          url ||
+          (!label.includes('Inside') &&
+            !label.includes('Fitness') &&
+            !label.includes('Insurance') &&
+            !label.includes('Rental'))
+        ) {
           await addEmbeddedImageRow(workbook, vehicleSheet, label, url);
         }
       }

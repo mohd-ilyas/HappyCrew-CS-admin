@@ -3,6 +3,7 @@ import { setCors, sendError } from '../../_lib/cors.js';
 import { DRIVER_FULL_INCLUDE, findDriverByIdOrCrewId } from '../../_lib/driverLookup.js';
 import { mapDriverToKycRecord, resolveDocUrlsMap } from '../../_lib/mappers.js';
 import { appendAuditLog, getReviewByDriverId, saveReview } from '../../_lib/reviewStore.js';
+import { sendPushNotificationToDriver } from '../../_lib/pushNotifications.js';
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
@@ -46,7 +47,10 @@ export default async function handler(req, res) {
         );
       }
 
-      if ((section === 'bank' || section === 'vehicle') && !driver.kyc?.verified) {
+      const isPersonalApproved = Boolean(
+        driver.kyc && (driver.kyc.verified || driver.kyc.kycStatus === 'approved')
+      );
+      if ((section === 'bank' || section === 'vehicle') && !isPersonalApproved) {
         return sendError(
           res,
           400,
@@ -175,8 +179,10 @@ export default async function handler(req, res) {
       } else if (!section && isApproved) {
         nextOnboarding = 'approved';
       } else {
-        const kycDone = !refreshed.kyc || refreshed.kyc.verified;
-        const bankDone = !refreshed.bank || refreshed.bank.locked;
+        const kycDone =
+          !refreshed.kyc || refreshed.kyc.verified || refreshed.kyc.kycStatus === 'approved';
+        const bankDone =
+          !refreshed.bank || refreshed.bank.locked || refreshed.bank.kycStatus === 'approved';
         const vehicleReviews = existingDetails.vehicles || {};
         const allVehiclesApproved =
           (refreshed.vehicles || []).length === 0 ||
@@ -196,6 +202,25 @@ export default async function handler(req, res) {
         .map(([k, val]) => `${k.toUpperCase()}: ${val}`)
         .join(' | ');
 
+      const sectionTitle =
+        section === 'personal'
+          ? 'Personal KYC'
+          : section === 'bank'
+            ? 'Bank KYC'
+            : section === 'vehicle'
+              ? 'Vehicle KYC'
+              : 'KYC';
+      const pushTitle = isApproved
+        ? `${sectionTitle} Approved`
+        : `${sectionTitle} Rejected`;
+      const pushBody = isApproved
+        ? nextOnboarding === 'approved'
+          ? `Your ${sectionTitle} has been approved. All required KYCs are verified — you're ready to go online!`
+          : `Your ${sectionTitle} has been approved.`
+        : reason
+          ? `Reason: ${reason}`
+          : `Your ${sectionTitle} was rejected. Please review and resubmit.`;
+
       await Promise.all([
         saveReview(driver.id, combinedReason, existingDetails),
         appendAuditLog({
@@ -205,6 +230,16 @@ export default async function handler(req, res) {
           section: sectionKey,
           action: status || (isApproved ? 'APPROVED' : 'REJECTED'),
           reason: isRejected ? reason : '',
+        }),
+        sendPushNotificationToDriver(driver.id, {
+          title: pushTitle,
+          body: pushBody,
+          data: {
+            type: 'kyc',
+            section: sectionKey,
+            status: isApproved ? 'APPROVED' : 'REJECTED',
+            ...(targetVehicleId ? { vehicleId: targetVehicleId } : {}),
+          },
         }),
       ]);
 

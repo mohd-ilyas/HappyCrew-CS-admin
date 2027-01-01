@@ -78,23 +78,27 @@ enum DocumentField {
 }
 
 model DriverProfile {
-  id               String           @id @db.Uuid
-  crewId           String?          @unique @map("crew_id")
-  fullName         String           @map("full_name")
-  mobile           String           @unique
-  mobileVerified   Boolean?         @default(false) @map("mobile_verified")
-  email            String?          @unique
-  username         String           @unique
-  gender           Gender?
-  dob              DateTime?        @db.Date
-  languages        String[]         @default([])
-  referralCode     String?          @map("referral_code")
-  serviceOption    ServiceOption?   @map("service_option")
-  serviceTier      ServiceTier?     @map("service_tier")
-  onboardingStatus OnboardingStatus @default(draft) @map("onboarding_status")
-  isOnline         Boolean          @default(false) @map("is_online")
-  createdAt        DateTime         @default(now()) @map("created_at")
-  updatedAt        DateTime         @updatedAt @map("updated_at")
+  id                String           @id @db.Uuid
+  crewId            String?          @unique @map("crew_id")
+  fullName          String           @map("full_name")
+  mobile            String           @unique
+  mobileVerified    Boolean          @default(false) @map("mobile_verified")
+  mobileVerifiedAt  DateTime?        @map("mobile_verified_at")
+  email             String?          @unique
+  emailVerified     Boolean          @default(false) @map("email_verified")
+  emailVerifiedAt   DateTime?        @map("email_verified_at") @db.Timestamptz(6)
+  username          String           @unique
+  gender            Gender?
+  dob               DateTime?        @db.Date
+  languages         String[]         @default([])
+  referralCode      String?          @map("referral_code")
+  serviceOption     ServiceOption?   @map("service_option")
+  serviceTier       ServiceTier?     @map("service_tier")
+  onboardingStatus  OnboardingStatus @default(draft) @map("onboarding_status")
+  isOnline          Boolean          @default(false) @map("is_online")
+  lastVehicleNumber Int              @default(0) @map("last_vehicle_number")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
 
   kyc       DriverKyc?
   bank      DriverBankDetails?

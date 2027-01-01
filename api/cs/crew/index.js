@@ -16,7 +16,11 @@ export default async function handler(req, res) {
       prisma.driverProfile.findMany({
         where: {
           onboardingStatus: { not: 'draft' },
-          kyc: { is: { verified: true } },
+          kyc: {
+            is: {
+              OR: [{ verified: true }, { kycStatus: 'approved' }],
+            },
+          },
         },
         include: DRIVER_FULL_INCLUDE,
         orderBy: { createdAt: 'desc' },

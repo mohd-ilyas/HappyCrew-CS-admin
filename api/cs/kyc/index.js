@@ -32,11 +32,11 @@ export default async function handler(req, res) {
             fullName: true,
             onboardingStatus: true,
             updatedAt: true,
-            kyc: { select: { verified: true, updatedAt: true } },
-            bank: { select: { locked: true, updatedAt: true } },
-            vehicles: { select: { id: true, updatedAt: true }, take: 1 },
+            kyc: { select: { verified: true, kycStatus: true, updatedAt: true } },
+            bank: { select: { locked: true, kycStatus: true, updatedAt: true } },
+            vehicles: { select: { id: true, kycStatus: true, updatedAt: true }, take: 1 },
             documents: {
-              where: { field: 'vehicle_rc' },
+              where: { field: { in: ['vehicle_rc', 'vehicle_rc_front'] } },
               select: { field: true, verified: true },
             },
           },
@@ -66,26 +66,38 @@ export default async function handler(req, res) {
         const isRejectedState = d.onboardingStatus === 'rejected';
         const personalStatus = !d.kyc
           ? null
-          : d.kyc.verified
+          : d.kyc.verified || d.kyc.kycStatus === 'approved'
             ? 'APPROVED'
-            : isRejectedState && rejDetails.personal
+            : d.kyc.kycStatus === 'rejected'
               ? 'REJECTED'
-              : 'PENDING';
+              : isRejectedState && rejDetails.personal
+                ? 'REJECTED'
+                : 'PENDING';
         const bankStatus = !d.bank
           ? null
-          : d.bank.locked
+          : d.bank.kycStatus === 'approved' ||
+              (d.bank.locked && d.bank.kycStatus !== 'pending')
             ? 'APPROVED'
-            : isRejectedState && rejDetails.bank
+            : d.bank.kycStatus === 'rejected'
               ? 'REJECTED'
-              : 'PENDING';
-        const rcVerified = Boolean(d.documents?.[0]?.verified || d.onboardingStatus === 'approved');
+              : isRejectedState && rejDetails.bank
+                ? 'REJECTED'
+                : 'PENDING';
+        const rcVerified = Boolean(
+          (d.documents || []).some((doc) => doc.verified) || d.onboardingStatus === 'approved'
+        );
+        const firstVehicle = d.vehicles?.[0];
         const vehicleStatus = !(d.vehicles && d.vehicles.length > 0)
           ? null
-          : rcVerified
+          : firstVehicle?.kycStatus === 'approved'
             ? 'APPROVED'
-            : isRejectedState && rejDetails.vehicle
+            : firstVehicle?.kycStatus === 'rejected'
               ? 'REJECTED'
-              : 'PENDING';
+              : rcVerified
+                ? 'APPROVED'
+                : isRejectedState && rejDetails.vehicle
+                  ? 'REJECTED'
+                  : 'PENDING';
 
         const sections = [
           {

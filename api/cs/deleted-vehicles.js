@@ -167,13 +167,17 @@ export default async function handler(req, res) {
 
     const deletedAccounts = (accountRows || []).map((row) => {
       const fullRecord = driverById.get(row.driver_id) || null;
+      const rawRowEmail =
+        row.email && !String(row.email).toLowerCase().endsWith('@drivers.happycrew.in')
+          ? row.email
+          : '';
       return {
         id: row.id,
         driverId: row.driver_id,
         crewId: row.crew_id || fullRecord?.crewId || row.driver_id,
         fullName: ((fullRecord?.fullName || row.full_name) ?? '').toUpperCase(),
         mobile: fullRecord?.mobile || row.mobile || '—',
-        email: fullRecord?.email || row.email || '—',
+        email: fullRecord?.email || rawRowEmail || 'NULL',
         username: fullRecord?.username || row.username || '—',
         onboardingStatus: fullRecord?.onboardingStatus || row.onboarding_status || '—',
         personalStatus: fullRecord?.personalStatus || row.personal_status || null,
