@@ -1,133 +1,165 @@
 import ExcelJS from 'exceljs';
 import { getFullKycRecordByCrewId } from '../services/csApi';
 
-async function convertBlobToPngBuffer(blob) {
-  return new Promise((resolve) => {
-    const objectUrl = URL.createObjectURL(blob);
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      try {
-        const maxSide = 720;
-        const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round((img.width || 300) * scale));
-        canvas.height = Math.max(1, Math.round((img.height || 200) * scale));
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          URL.revokeObjectURL(objectUrl);
-          resolve(null);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob((pngBlob) => {
-          URL.revokeObjectURL(objectUrl);
-          if (!pngBlob) {
-            resolve(null);
-            return;
-          }
-          pngBlob.arrayBuffer().then((buf) => resolve(buf)).catch(() => resolve(null));
-        }, 'image/png');
-      } catch {
-        URL.revokeObjectURL(objectUrl);
-        resolve(null);
-      }
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      resolve(null);
-    };
-    img.src = objectUrl;
-  });
+// Column headers follow "excel format v2.xlsx".
+// `unverified: true` columns are checks the database does not store yet, so they stay empty.
+// `image: true` columns embed the photo inside that crew member's row.
+
+const IMAGE_MAX_SIDE = 1000;
+const IMAGE_BOX = { width: 180, height: 120 };
+const IMAGE_COLUMN_WIDTH = 27;
+const IMAGE_ROW_HEIGHT = 98;
+const IMAGE_CONCURRENCY = 5;
+
+function serviceType(record, vehicle) {
+  if (vehicle.shortType === 'AUTO') return '3W';
+  if (vehicle.shortType !== '4W') return vehicle.shortType;
+  if (record.serviceTier === 'commercial_vehicle') return '4W COMMERCIAL';
+  if (record.serviceTier === 'private_vehicle') return '4W PRIVATE';
+  return '4W';
 }
 
-async function fetchImageForExcel(url) {
-  if (!url) return null;
+function ownerName(record, vehicle) {
+  if (vehicle.ownerName) return vehicle.ownerName;
+  const ownership = String(vehicle.ownershipType || '').toUpperCase();
+  if (ownership === 'OWN') return record.fullName;
+  if (ownership === 'RENT') return vehicle.rentalAgencyName;
+  return '';
+}
+
+function capitalize(value) {
+  const text = String(value || '');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+// The API sends dates as "16 Dec 2002"; turn them into real Excel dates
+function parseApiDate(value) {
+  const match = /^(\d{1,2})[\s-]([a-z]{3})[a-z]*[\s-](\d{4})$/i.exec(String(value || '').trim());
+  const month = match ? MONTHS.indexOf(match[2].toLowerCase()) : -1;
+  return month < 0 ? null : new Date(Date.UTC(Number(match[3]), month, Number(match[1])));
+}
+
+function statusText(status) {
+  return String(status || '').toLowerCase();
+}
+
+const SHEETS = [
+  {
+    sheetName: 'Personal KYC',
+    getRows: (record) => [{ record }],
+    columns: [
+      { header: 'crew ID', value: ({ record }) => record.crewId },
+      { header: 'kyc status [pending/rejected/approved]', value: ({ record }) => statusText(record.personalStatus) },
+      { header: 'full name as per aadhar', value: ({ record }) => record.fullName },
+      { header: 'mobile number', value: ({ record }) => record.mobile },
+      { header: 'gmail id', value: ({ record }) => record.email },
+      { header: 'DoB', date: true, value: ({ record }) => record.dob },
+      { header: 'Gender', value: ({ record }) => capitalize(record.gender) },
+      { header: 'refered by', value: ({ record }) => record.referredBy },
+      { header: 'reffered person status', value: ({ record }) => statusText(record.referredPersonStatus) },
+      { header: 'aadhar number', value: ({ record }) => record.personalKyc?.aadhaarNumber },
+      { header: 'aadhar card front', image: true, value: ({ record }) => record.personalKyc?.aadhaarFrontUrl },
+      { header: 'aadhar status [perfect / not perfect]', unverified: true },
+      { header: 'pan card number', value: ({ record }) => record.personalKyc?.panNumber },
+      { header: 'pan card front', image: true, value: ({ record }) => record.personalKyc?.panFrontUrl },
+      { header: 'pan card status [perfect / not perfect]', unverified: true },
+      { header: 'driving license number', value: ({ record }) => record.personalKyc?.dlNumber },
+      { header: 'front image', image: true, value: ({ record }) => record.personalKyc?.dlFrontUrl },
+      { header: 'DL status', unverified: true },
+      { header: 'overall status', value: ({ record }) => statusText(record.status) },
+      { header: 'aadhar valid', unverified: true },
+      { header: 'pan card valid', unverified: true },
+      { header: 'dL valid', unverified: true },
+    ],
+  },
+  {
+    sheetName: 'Bank KYC',
+    getRows: (record) => (record.bankStatus ? [{ record }] : []),
+    columns: [
+      { header: 'Crew ID', value: ({ record }) => record.crewId },
+      { header: 'status [Perfect / reject / approved]', value: ({ record }) => statusText(record.bankStatus) },
+      { header: 'upi id', value: ({ record }) => record.bankKyc?.upiId },
+      { header: 'status [valid / not valid]', unverified: true },
+      { header: 'bank name', value: ({ record }) => record.bankKyc?.bankName },
+      { header: 'bank account number', value: ({ record }) => record.bankKyc?.accountNumber },
+      { header: 'account holder name', value: ({ record }) => record.bankKyc?.accountHolderName },
+      { header: 'ifsc code', value: ({ record }) => record.bankKyc?.ifscCode },
+      { header: 'branch', value: ({ record }) => record.bankKyc?.branchName },
+      { header: 'status [valid / not valid]', unverified: true },
+    ],
+  },
+  {
+    sheetName: 'Vehicle KYC',
+    // One row per vehicle, so a crew member with two vehicles gets two rows
+    getRows: (record) => (record.vehicles || []).map((vehicle) => ({ record, vehicle })),
+    columns: [
+      { header: 'Crew ID', value: ({ record }) => record.crewId },
+      {
+        header: 'service type [2w,3w,4w commercial,4w private]',
+        value: ({ record, vehicle }) => serviceType(record, vehicle),
+      },
+      { header: 'rc number', value: ({ vehicle }) => vehicle.rcNumber },
+      { header: 'chassis number', value: ({ vehicle }) => vehicle.chassisNumber },
+      { header: 'maker class', value: ({ vehicle }) => vehicle.makerClass },
+      { header: 'brand name', value: ({ vehicle }) => vehicle.brandName },
+      { header: 'fuel type', value: ({ vehicle }) => vehicle.fuelType },
+      { header: 'color', value: ({ vehicle }) => vehicle.vehicleColor },
+      { header: 'seating [if given]', value: ({ vehicle }) => vehicle.passengerCapacity },
+      { header: 'date of mfg', date: true, value: ({ vehicle }) => vehicle.dateOfManufacture },
+      { header: 'date of reg', date: true, value: ({ vehicle }) => vehicle.registrationDate },
+      { header: 'state of reg', value: ({ vehicle }) => vehicle.registrationState },
+      { header: 'owner ship type', value: ({ vehicle }) => vehicle.ownershipType },
+      { header: 'owner name', value: ({ record, vehicle }) => ownerName(record, vehicle) },
+      { header: 'rc front photo', image: true, value: ({ vehicle }) => vehicle.rcFrontUrl },
+      { header: 'rc back photo', image: true, value: ({ vehicle }) => vehicle.rcBackUrl },
+      { header: 'rc status [perfect / not perfect]', unverified: true },
+    ],
+  },
+];
+
+// Text keeps every digit of Aadhaar / account numbers; missing values read as N/A
+function toCellText(value) {
+  const text = String(value ?? '').trim();
+  return !text || text === '—' ? 'N/A' : text;
+}
+
+// Phone photos are ~3 MB each, so shrink them before embedding
+async function loadImage(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Image request failed (${res.status})`);
+  const blob = await res.blob();
+  if (blob.type.includes('pdf')) return { pdf: true };
+
+  const bitmap = await createImageBitmap(blob);
   try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const contentType = (res.headers.get('content-type') || '').toLowerCase();
-    if (contentType.includes('pdf')) return null;
-
-    const blob = await res.blob();
-    const rawBuffer = await blob.arrayBuffer();
-    const bytes = new Uint8Array(rawBuffer);
-
-    // Check PNG signature
-    if (bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
-      return { buffer: rawBuffer, extension: 'png' };
-    }
-    // Check JPEG signature
-    if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-      return { buffer: rawBuffer, extension: 'jpeg' };
-    }
-    // Convert WebP or other image formats via canvas to PNG so ExcelJS supports them
-    const pngBuffer = await convertBlobToPngBuffer(blob);
-    if (pngBuffer) {
-      return { buffer: pngBuffer, extension: 'png' };
-    }
-    return null;
-  } catch {
-    return null;
+    const scale = Math.min(1, IMAGE_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+    if (!jpeg) throw new Error('Image conversion failed');
+    return { buffer: await jpeg.arrayBuffer(), width: canvas.width, height: canvas.height };
+  } finally {
+    bitmap.close();
   }
 }
 
-function styleSectionRow(sheet, title) {
-  const row = sheet.addRow([title]);
-  row.font = { bold: true, size: 11, color: { argb: 'FFFFFFFF' } };
-  row.fill = {
-    type: 'pattern',
-    pattern: 'solid',
-    fgColor: { argb: 'FF000000' },
-  };
-  return row;
+async function runWithLimit(tasks, limit) {
+  const queue = [...tasks];
+  await Promise.all(
+    Array.from({ length: limit }, async () => {
+      while (queue.length > 0) await queue.shift()();
+    })
+  );
 }
 
-function addKeyValueRow(sheet, label, value) {
-  const row = sheet.addRow([label, value !== undefined && value !== null && value !== '' ? String(value) : '—']);
-  row.getCell(1).font = { bold: true };
-  row.alignment = { vertical: 'top', wrapText: true };
-  return row;
-}
-
-async function addEmbeddedImageRow(workbook, sheet, label, url) {
-  if (!url) {
-    const row = sheet.addRow([label, 'Not Uploaded', '—']);
-    row.getCell(1).font = { bold: true };
-    return;
-  }
-
-  const imageData = await fetchImageForExcel(url);
-  if (!imageData) {
-    const row = sheet.addRow([label, 'Document Link (Preview outside image/CORS)', url]);
-    row.getCell(1).font = { bold: true };
-    row.getCell(3).value = { text: url, hyperlink: url };
-    row.getCell(3).font = { color: { argb: 'FF0000FF' }, underline: true };
-    row.alignment = { vertical: 'middle', wrapText: true };
-    return;
-  }
-
-  const row = sheet.addRow([label, '', url]);
-  row.height = 105;
-  row.getCell(1).font = { bold: true };
-  row.getCell(1).alignment = { vertical: 'middle', wrapText: true };
-  row.getCell(3).value = { text: 'Open Original Image', hyperlink: url };
-  row.getCell(3).font = { color: { argb: 'FF0000FF' }, underline: true };
-  row.getCell(3).alignment = { vertical: 'middle' };
-
-  const imageId = workbook.addImage({
-    buffer: imageData.buffer,
-    extension: imageData.extension,
-  });
-
-  const rowIndexZeroBased = row.number - 1;
-  sheet.addImage(imageId, {
-    tl: { col: 1, row: rowIndexZeroBased },
-    ext: { width: 175, height: 120 },
-  });
-}
-
-export async function downloadWorkbook(workbook, filename) {
+async function downloadWorkbook(workbook, filename) {
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -142,185 +174,108 @@ export async function downloadWorkbook(workbook, filename) {
   URL.revokeObjectURL(downloadUrl);
 }
 
-export async function exportCrewKycToExcel(recordRow) {
-  let record = recordRow;
-  try {
-    const fresh = await getFullKycRecordByCrewId(recordRow.crewId);
-    if (fresh) record = fresh;
-  } catch {
-    // Fallback to in-memory record if fresh fetch fails
+function addKycSheet(workbook, { sheetName, getRows, columns }, record, onImageFailed) {
+  const rows = getRows(record);
+  const hasImages = columns.some((c) => c.image);
+  const sheet = workbook.addWorksheet(sheetName, {
+    views: [{ state: 'frozen', xSplit: 1, ySplit: 1 }],
+  });
+  const border = Object.fromEntries(
+    ['top', 'left', 'bottom', 'right'].map((side) => [side, { style: 'thin' }])
+  );
+
+  const headerRow = sheet.addRow(columns.map((c) => c.header));
+  headerRow.height = 32;
+  headerRow.eachCell((cell) => {
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF000000' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+  });
+
+  const imageTasks = [];
+
+  for (const item of rows) {
+    const row = sheet.addRow([]);
+    if (hasImages) row.height = IMAGE_ROW_HEIGHT;
+
+    columns.forEach((column, index) => {
+      const cell = row.getCell(index + 1);
+      cell.border = border;
+      cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      if (column.unverified) return;
+
+      const value = column.value(item);
+      const date = column.date ? parseApiDate(value) : null;
+      if (date) {
+        cell.value = date;
+        cell.numFmt = 'dd-mm-yyyy';
+        return;
+      }
+      if (!column.image) {
+        cell.value = toCellText(value);
+        cell.numFmt = '@';
+        return;
+      }
+      if (!value) {
+        cell.value = 'Not uploaded';
+        return;
+      }
+      imageTasks.push(async () => {
+        try {
+          const image = await loadImage(value);
+          if (image.pdf) {
+            cell.value = 'PDF - open in CS Admin';
+            return;
+          }
+          const fit = Math.min(IMAGE_BOX.width / image.width, IMAGE_BOX.height / image.height);
+          sheet.addImage(workbook.addImage({ buffer: image.buffer, extension: 'jpeg' }), {
+            tl: { col: index + 0.03, row: row.number - 1 + 0.04 },
+            ext: { width: image.width * fit, height: image.height * fit },
+            editAs: 'oneCell',
+          });
+        } catch {
+          onImageFailed();
+          cell.value = 'Image failed to load';
+        }
+      });
+    });
   }
 
+  columns.forEach((column, index) => {
+    const sheetColumn = sheet.getColumn(index + 1);
+    if (column.image) {
+      sheetColumn.width = IMAGE_COLUMN_WIDTH;
+      return;
+    }
+    let longest = Math.min(column.header.length, 22);
+    sheetColumn.eachCell((cell, rowNumber) => {
+      if (rowNumber > 1 && !(cell.value instanceof Date)) longest = Math.max(longest, String(cell.value ?? '').length);
+    });
+    sheetColumn.width = Math.min(Math.max(longest + 3, column.date ? 13 : 0), 40);
+  });
+
+  return imageTasks;
+}
+
+/**
+ * Downloads one crew member's Personal, Bank and Vehicle KYC sheets, read fresh from the database.
+ * @returns {Promise<{ failedImages: number }>}
+ */
+export async function exportCrewKycToExcel(crewId) {
+  const record = await getFullKycRecordByCrewId(crewId);
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Happy Crew CS Admin';
   workbook.created = new Date();
 
-  // =========================================================================
-  // SHEET 1: CREW OVERVIEW & PERSONAL KYC
-  // =========================================================================
-  const personalSheet = workbook.addWorksheet('Personal KYC');
-  personalSheet.columns = [
-    { width: 32 },
-    { width: 32 },
-    { width: 42 },
-  ];
-
-  styleSectionRow(personalSheet, `CREW PROFILE — ${record.crewId || '—'}`);
-  addKeyValueRow(personalSheet, 'KYC ID', record.kycId);
-  addKeyValueRow(personalSheet, 'Crew ID', record.crewId);
-  addKeyValueRow(personalSheet, 'Full Name (as per Aadhaar)', record.fullName);
-  addKeyValueRow(personalSheet, 'Mobile Number', record.mobile);
-  addKeyValueRow(personalSheet, 'Email Address', record.email || 'NULL');
-  addKeyValueRow(personalSheet, 'Username', record.username);
-  addKeyValueRow(personalSheet, 'Gender', record.gender);
-  addKeyValueRow(personalSheet, 'Date of Birth', record.dob);
-  addKeyValueRow(personalSheet, 'Age', record.age);
-  addKeyValueRow(personalSheet, 'Languages Known', record.languagesKnown);
-  addKeyValueRow(personalSheet, 'Referral Code Used', record.referralCode || 'DIRECT');
-  addKeyValueRow(personalSheet, 'Service Option', record.serviceOption);
-  addKeyValueRow(personalSheet, 'Service Tier', record.serviceTier);
-  addKeyValueRow(personalSheet, 'Account Status', record.accountStatus || 'ACTIVE');
-  if (record.isBlocked && record.blockReason) {
-    addKeyValueRow(personalSheet, 'Block Reason', record.blockReason);
-  }
-
-  personalSheet.addRow([]);
-  styleSectionRow(personalSheet, 'PERSONAL KYC DETAILS');
-  addKeyValueRow(personalSheet, 'Personal KYC Status', record.personalStatus || 'NULL');
-  addKeyValueRow(
-    personalSheet,
-    'Personal Rejection Reason',
-    record.rejectionReasons?.personal || '—'
+  let failedImages = 0;
+  const imageTasks = SHEETS.flatMap((config) =>
+    addKycSheet(workbook, config, record, () => {
+      failedImages += 1;
+    })
   );
-  addKeyValueRow(personalSheet, 'Aadhaar Number', record.personalKyc?.aadhaarNumber);
-  addKeyValueRow(personalSheet, 'PAN Number', record.personalKyc?.panNumber);
-  addKeyValueRow(personalSheet, 'Driving Licence Number', record.personalKyc?.dlNumber);
-
-  personalSheet.addRow([]);
-  styleSectionRow(personalSheet, 'PERSONAL KYC DOCUMENTS (IMAGES)');
-  const personalDocs = [
-    ['Profile Photo', record.personalKyc?.profilePhotoUrl || record.bankKyc?.profilePhotoUrl],
-    ['Aadhaar Front', record.personalKyc?.aadhaarFrontUrl],
-    ['Aadhaar Back', record.personalKyc?.aadhaarBackUrl],
-    ['PAN Front', record.personalKyc?.panFrontUrl],
-    ['PAN Back', record.personalKyc?.panBackUrl],
-    ['Driving Licence Front', record.personalKyc?.dlFrontUrl],
-    ['Driving Licence Back', record.personalKyc?.dlBackUrl],
-    ['Fitness Certificate', record.personalKyc?.fitnessCertUrl],
-    ['Police NOC', record.personalKyc?.policeNocUrl],
-  ];
-  for (const [label, url] of personalDocs) {
-    await addEmbeddedImageRow(workbook, personalSheet, label, url);
-  }
-
-  // =========================================================================
-  // SHEET 2: BANK KYC
-  // =========================================================================
-  const bankSheet = workbook.addWorksheet('Bank KYC');
-  bankSheet.columns = [
-    { width: 32 },
-    { width: 34 },
-    { width: 42 },
-  ];
-
-  styleSectionRow(bankSheet, 'BANK KYC DETAILS');
-  addKeyValueRow(bankSheet, 'Bank KYC Status', record.bankStatus || 'NULL');
-  addKeyValueRow(bankSheet, 'Bank Rejection Reason', record.rejectionReasons?.bank || '—');
-  addKeyValueRow(bankSheet, 'UPI ID', record.bankKyc?.upiId);
-  addKeyValueRow(bankSheet, 'Account Holder Name', record.bankKyc?.accountHolderName);
-  addKeyValueRow(bankSheet, 'Account Number', record.bankKyc?.accountNumber);
-  addKeyValueRow(bankSheet, 'IFSC Code', record.bankKyc?.ifscCode);
-  addKeyValueRow(bankSheet, 'Bank Name', record.bankKyc?.bankName);
-  addKeyValueRow(bankSheet, 'Branch Name', record.bankKyc?.branchName);
-
-  // =========================================================================
-  // SHEET 3: VEHICLES KYC
-  // =========================================================================
-  const vehicleSheet = workbook.addWorksheet('Vehicles KYC');
-  vehicleSheet.columns = [
-    { width: 34 },
-    { width: 34 },
-    { width: 42 },
-  ];
-
-  const vehicles =
-    Array.isArray(record.vehicles) && record.vehicles.length > 0
-      ? record.vehicles
-      : record.vehicleKyc
-        ? [record.vehicleKyc]
-        : [];
-
-  if (vehicles.length === 0) {
-    styleSectionRow(vehicleSheet, 'NO VEHICLES SUBMITTED');
-  } else {
-    for (let i = 0; i < vehicles.length; i += 1) {
-      const v = vehicles[i];
-      const numLabel = v.serial || String(v.vehicleNumber || i + 1).padStart(2, '0');
-      styleSectionRow(vehicleSheet, `VEHICLE ${numLabel} — ${v.vehicleCategory || 'VEHICLE'}`);
-      addKeyValueRow(vehicleSheet, 'Vehicle KYC Status', v.status || record.vehicleStatus || 'PENDING');
-      addKeyValueRow(vehicleSheet, 'Rejection Reason', v.reason || '—');
-      addKeyValueRow(vehicleSheet, 'Category', v.vehicleCategory);
-      addKeyValueRow(vehicleSheet, 'Sub Category', v.subCategory);
-      addKeyValueRow(vehicleSheet, 'RC Number', v.rcNumber);
-      addKeyValueRow(vehicleSheet, 'Chassis Number', v.chassisNumber);
-      addKeyValueRow(vehicleSheet, 'Maker Class', v.makerClass);
-      addKeyValueRow(vehicleSheet, 'Brand Name', v.brandName);
-      addKeyValueRow(vehicleSheet, 'Date of Manufacture', v.dateOfManufacture);
-      addKeyValueRow(vehicleSheet, 'Registration Date', v.registrationDate);
-      addKeyValueRow(vehicleSheet, 'Fuel Type', v.fuelType);
-      addKeyValueRow(vehicleSheet, 'Registration State', v.registrationState);
-      addKeyValueRow(vehicleSheet, 'Vehicle Color', v.vehicleColor);
-      addKeyValueRow(vehicleSheet, 'Passenger Capacity', v.passengerCapacity);
-      addKeyValueRow(vehicleSheet, 'AC Available', v.acAvailable);
-      addKeyValueRow(vehicleSheet, 'Ownership Type', v.ownershipType);
-      if (String(v.ownershipType || '').toUpperCase().includes('FRIEND')) {
-        addKeyValueRow(vehicleSheet, 'Owner Name', v.ownerName);
-        addKeyValueRow(vehicleSheet, 'Owner Aadhaar', v.ownerAadharNumber);
-        addKeyValueRow(vehicleSheet, 'Owner Mobile', v.ownerMobileNumber);
-        addKeyValueRow(vehicleSheet, 'Owner Relationship', v.ownerRelationship);
-        addKeyValueRow(vehicleSheet, 'Owner Consent', v.ownerConsent ? 'CONFIRMED' : 'PENDING');
-      }
-      if (String(v.ownershipType || '').toUpperCase().includes('RENT')) {
-        addKeyValueRow(vehicleSheet, 'Rental Agency Name', v.rentalAgencyName);
-        addKeyValueRow(vehicleSheet, 'Rental Agency Manager Name', v.rentalAgencyManagerName);
-        addKeyValueRow(vehicleSheet, 'Rental Agency Number', v.rentalAgencyNumber);
-        addKeyValueRow(vehicleSheet, 'Rental Agency Address', v.rentalAgencyAddress);
-        addKeyValueRow(vehicleSheet, 'Agreement Expiry Date', v.agreementExpiryDate);
-      }
-      addKeyValueRow(vehicleSheet, 'Has Insurance', v.hasInsurance);
-      addKeyValueRow(vehicleSheet, 'Insurance Acknowledgement', v.insuranceAcknowledgement);
-
-      const vehicleDocs = [
-        ['RC Upload (Front)', v.rcFrontUrl || v.rcUploadUrl || v.rcUrl],
-        ['RC Upload (Back)', v.rcBackUrl],
-        ['Vehicle Number Plate [Either Front or Back]', v.numberPlateUrl],
-        ['Front View', v.frontViewUrl],
-        ['Back View', v.backViewUrl],
-        ['Left Side', v.leftSideUrl],
-        ['Right Side', v.rightSideUrl],
-        ['Front View with Rider', v.frontViewWithRiderUrl],
-        ['Vehicle Inside Photo', v.insideViewUrl || v.vehicleInsideUrl],
-        ['Vehicle Fitness Certificate', v.vehicleFitnessCertUrl],
-        ['Insurance Document', v.insuranceDocUrl || v.insuranceUrl],
-        ['Rental Agency Agreement', v.rentalAgencyAgreementUrl],
-      ];
-
-      for (const [label, url] of vehicleDocs) {
-        if (
-          url ||
-          (!label.includes('Inside') &&
-            !label.includes('Fitness') &&
-            !label.includes('Insurance') &&
-            !label.includes('Rental'))
-        ) {
-          await addEmbeddedImageRow(workbook, vehicleSheet, label, url);
-        }
-      }
-      vehicleSheet.addRow([]);
-    }
-  }
+  await runWithLimit(imageTasks, IMAGE_CONCURRENCY);
 
   const safeName = (record.fullName || 'CREW').replace(/[^A-Z0-9]+/gi, '_').replace(/^_+|_+$/g, '');
-  const filename = `${record.crewId || 'CREW'}_${safeName}_KYC_Export.xlsx`;
-  await downloadWorkbook(workbook, filename);
+  await downloadWorkbook(workbook, `${record.crewId || 'CREW'}_${safeName}_KYC_Export.xlsx`);
+  return { failedImages };
 }
