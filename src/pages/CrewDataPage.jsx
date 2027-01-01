@@ -564,6 +564,7 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
                         }
                       >
                         <img
+                          key={personalModal.profilePhotoUrl}
                           src={personalModal.profilePhotoUrl}
                           alt="Live Profile Photo"
                           className="w-full h-full object-cover"

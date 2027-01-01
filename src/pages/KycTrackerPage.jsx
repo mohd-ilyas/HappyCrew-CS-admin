@@ -682,6 +682,7 @@ export default function KycTrackerPage({
                         title="Preview Live Profile Photo"
                       >
                         <img
+                          key={activePersonalModal.profilePhotoUrl}
                           src={activePersonalModal.profilePhotoUrl}
                           alt="Live Profile Photo"
                           className="w-full h-full object-cover"
