@@ -6,6 +6,13 @@ import {
   updateKycStatusByCrewId,
 } from '../services/csApi';
 import { exportCrewKycToExcel } from '../utils/exportCrewExcel';
+import { exportKycSectionToExcel } from '../utils/exportKycSheets';
+
+const SECTION_EXPORTS = [
+  { section: 'personal', label: 'Personal Excel' },
+  { section: 'bank', label: 'Bank Excel' },
+  { section: 'vehicle', label: 'Vehicle Excel' },
+];
 
 function isFriendsFamilyOwnership(value) {
   const normalized = String(value || '').trim().toLowerCase();
@@ -38,7 +45,33 @@ export default function KycTrackerPage({
   const [statusFilter, setStatusFilter] = useState('PENDING');
   const [selectedExportCrewId, setSelectedExportCrewId] = useState('');
   const [exportingCrew, setExportingCrew] = useState(false);
+  const [exportingSection, setExportingSection] = useState('');
+  const [exportMessage, setExportMessage] = useState('');
   const modalFetchSeqRef = useRef(0);
+
+  const handleSectionExport = async ({ section, label }) => {
+    setExportingSection(section);
+    setExportMessage('');
+    // Each pause lasts 8s, so renew it to keep background sync from slowing the export
+    onMutationStart?.();
+    const pauseTimer = setInterval(() => onMutationStart?.(), 5000);
+    try {
+      const { rowCount, failedImages } = await exportKycSectionToExcel(section);
+      if (rowCount === 0) {
+        setExportMessage(`${label}: no submitted records to export.`);
+      } else if (failedImages > 0) {
+        setExportMessage(
+          `${label}: downloaded, but ${failedImages} image(s) failed to load. Try again.`
+        );
+      }
+    } catch (err) {
+      setExportMessage(`${label} failed: ${err.message || 'please try again.'}`);
+    } finally {
+      clearInterval(pauseTimer);
+      onMutationEnd?.();
+      setExportingSection('');
+    }
+  };
 
   const livePersonalRecord = personalModal
     ? records.find((r) => r.crewId === personalModal.crewId)
@@ -531,10 +564,38 @@ export default function KycTrackerPage({
         </div>
       </div>
 
+      {exportMessage && (
+        <div
+          role="alert"
+          className="border border-black bg-neutral-100 px-3 py-2 mb-3 font-mono text-[11px] font-bold"
+        >
+          {exportMessage}
+        </div>
+      )}
+
       {/* 8-Column Main Table (Personal → Bank → Vehicle) */}
       <div className="border border-black overflow-x-auto">
         <table className="w-full border-collapse text-left text-xs font-mono">
           <thead>
+            {/* Section exports sit directly above their KYC columns */}
+            <tr className="bg-neutral-50 border-b border-black">
+              <td colSpan={4} className="p-2 border-r border-black" />
+              {SECTION_EXPORTS.map((item) => (
+                <td key={item.section} className="p-2 border-r border-black text-center">
+                  <button
+                    type="button"
+                    disabled={Boolean(exportingSection)}
+                    onClick={() => handleSectionExport(item)}
+                    title={`Download ${item.label} for all crew`}
+                    className="inline-flex items-center gap-1 whitespace-nowrap border border-black bg-white px-2 py-1 text-[10px] font-bold uppercase cursor-pointer hover:bg-black hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <Download size={12} />
+                    <span>{exportingSection === item.section ? 'Exporting...' : item.label}</span>
+                  </button>
+                </td>
+              ))}
+              <td className="p-2" />
+            </tr>
             <tr className="bg-black text-white text-[10px] uppercase">
               <th className="p-2.5 border-r border-white/25">KYC ID</th>
               <th className="p-2.5 border-r border-white/25">Crew ID</th>

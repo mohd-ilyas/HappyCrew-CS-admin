@@ -127,6 +127,21 @@ async function addEmbeddedImageRow(workbook, sheet, label, url) {
   });
 }
 
+export async function downloadWorkbook(workbook, filename) {
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const downloadUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = downloadUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(downloadUrl);
+}
+
 export async function exportCrewKycToExcel(recordRow) {
   let record = recordRow;
   try {
@@ -305,19 +320,7 @@ export async function exportCrewKycToExcel(recordRow) {
     }
   }
 
-  const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
   const safeName = (record.fullName || 'CREW').replace(/[^A-Z0-9]+/gi, '_').replace(/^_+|_+$/g, '');
   const filename = `${record.crewId || 'CREW'}_${safeName}_KYC_Export.xlsx`;
-
-  const downloadUrl = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = downloadUrl;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(downloadUrl);
+  await downloadWorkbook(workbook, filename);
 }
