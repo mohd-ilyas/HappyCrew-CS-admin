@@ -3,7 +3,7 @@ import { getKycQueue } from '../services/csApi';
 import { downloadWorkbook } from './exportCrewExcel';
 
 // Column headers follow "excel format v2.xlsx".
-// `status: true` columns are intentionally exported blank for the CS team to fill in.
+// `unverified: true` columns are checks the database does not store yet, so they stay empty.
 // `image: true` columns embed the photo inside that crew member's row.
 
 const IMAGE_MAX_SIDE = 1000;
@@ -42,11 +42,17 @@ function parseApiDate(value) {
   return month < 0 ? null : new Date(Date.UTC(Number(match[3]), month, Number(match[1])));
 }
 
+function statusText(status) {
+  return String(status || '').toLowerCase();
+}
+
+function findReferrer(record, crewById) {
+  return crewById.get((record.referralCode || '').trim().toLowerCase());
+}
+
 function referredBy(record, crewById) {
-  const code = (record.referralCode || '').trim();
-  if (!code) return '';
-  const referrer = crewById.get(code.toLowerCase());
-  return referrer ? `${referrer.crewId} (${referrer.fullName})` : code;
+  const referrer = findReferrer(record, crewById);
+  return referrer ? `${referrer.crewId} (${referrer.fullName})` : (record.referralCode || '').trim();
 }
 
 const SHEETS = {
@@ -56,27 +62,27 @@ const SHEETS = {
     getRows: (records) => records.filter((r) => r.personalStatus).map((record) => ({ record })),
     columns: [
       { header: 'crew ID', value: ({ record }) => record.crewId },
-      { header: 'kyc status [pending/rejected/approved]', status: true },
+      { header: 'kyc status [pending/rejected/approved]', value: ({ record }) => statusText(record.personalStatus) },
       { header: 'full name as per aadhar', value: ({ record }) => record.fullName },
       { header: 'mobile number', value: ({ record }) => record.mobile },
       { header: 'gmail id', value: ({ record }) => record.email },
       { header: 'DoB', date: true, value: ({ record }) => record.dob },
       { header: 'Gender', value: ({ record }) => capitalize(record.gender) },
       { header: 'refered by', value: ({ record }, crewById) => referredBy(record, crewById) },
-      { header: 'reffered person status', status: true },
+      { header: 'reffered person status', value: ({ record }, crewById) => statusText(findReferrer(record, crewById)?.accountStatus) },
       { header: 'aadhar number', value: ({ record }) => record.personalKyc?.aadhaarNumber },
       { header: 'aadhar card front', image: true, value: ({ record }) => record.personalKyc?.aadhaarFrontUrl },
-      { header: 'aadhar status [perfect / not perfect]', status: true },
+      { header: 'aadhar status [perfect / not perfect]', unverified: true },
       { header: 'pan card number', value: ({ record }) => record.personalKyc?.panNumber },
       { header: 'pan card front', image: true, value: ({ record }) => record.personalKyc?.panFrontUrl },
-      { header: 'pan card status [perfect / not perfect]', status: true },
+      { header: 'pan card status [perfect / not perfect]', unverified: true },
       { header: 'driving license number', value: ({ record }) => record.personalKyc?.dlNumber },
       { header: 'front image', image: true, value: ({ record }) => record.personalKyc?.dlFrontUrl },
-      { header: 'DL status', status: true },
-      { header: 'overall status', status: true },
-      { header: 'aadhar valid', status: true },
-      { header: 'pan card valid', status: true },
-      { header: 'dL valid', status: true },
+      { header: 'DL status', unverified: true },
+      { header: 'overall status', value: ({ record }) => statusText(record.status) },
+      { header: 'aadhar valid', unverified: true },
+      { header: 'pan card valid', unverified: true },
+      { header: 'dL valid', unverified: true },
     ],
   },
   bank: {
@@ -85,15 +91,15 @@ const SHEETS = {
     getRows: (records) => records.filter((r) => r.bankStatus).map((record) => ({ record })),
     columns: [
       { header: 'Crew ID', value: ({ record }) => record.crewId },
-      { header: 'status [Perfect / reject / approved]', status: true },
+      { header: 'status [Perfect / reject / approved]', value: ({ record }) => statusText(record.bankStatus) },
       { header: 'upi id', value: ({ record }) => record.bankKyc?.upiId },
-      { header: 'status [valid / not valid]', status: true },
+      { header: 'status [valid / not valid]', unverified: true },
       { header: 'bank name', value: ({ record }) => record.bankKyc?.bankName },
       { header: 'bank account number', value: ({ record }) => record.bankKyc?.accountNumber },
       { header: 'account holder name', value: ({ record }) => record.bankKyc?.accountHolderName },
       { header: 'ifsc code', value: ({ record }) => record.bankKyc?.ifscCode },
       { header: 'branch', value: ({ record }) => record.bankKyc?.branchName },
-      { header: 'status [valid / not valid]', status: true },
+      { header: 'status [valid / not valid]', unverified: true },
     ],
   },
   vehicle: {
@@ -122,7 +128,7 @@ const SHEETS = {
       { header: 'owner name', value: ({ record, vehicle }) => ownerName(record, vehicle) },
       { header: 'rc front photo', image: true, value: ({ vehicle }) => vehicle.rcFrontUrl },
       { header: 'rc back photo', image: true, value: ({ vehicle }) => vehicle.rcBackUrl },
-      { header: 'rc status [perfect / not perfect]', status: true },
+      { header: 'rc status [perfect / not perfect]', unverified: true },
     ],
   },
 };
@@ -210,7 +216,7 @@ export async function exportKycSectionToExcel(section) {
       const cell = row.getCell(index + 1);
       cell.border = border;
       cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-      if (column.status) return;
+      if (column.unverified) return;
 
       const value = column.value(item, crewById);
       const date = column.date ? parseApiDate(value) : null;
