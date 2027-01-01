@@ -28,9 +28,23 @@ function ownerName(record, vehicle) {
   return '';
 }
 
+function capitalize(value) {
+  const text = String(value || '');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+// The API sends dates as "16 Dec 2002"; turn them into real Excel dates
+function parseApiDate(value) {
+  const match = /^(\d{1,2})[\s-]([a-z]{3})[a-z]*[\s-](\d{4})$/i.exec(String(value || '').trim());
+  const month = match ? MONTHS.indexOf(match[2].toLowerCase()) : -1;
+  return month < 0 ? null : new Date(Date.UTC(Number(match[3]), month, Number(match[1])));
+}
+
 function referredBy(record, crewById) {
   const code = (record.referralCode || '').trim();
-  if (!code) return 'DIRECT';
+  if (!code) return '';
   const referrer = crewById.get(code.toLowerCase());
   return referrer ? `${referrer.crewId} (${referrer.fullName})` : code;
 }
@@ -46,8 +60,8 @@ const SHEETS = {
       { header: 'full name as per aadhar', value: ({ record }) => record.fullName },
       { header: 'mobile number', value: ({ record }) => record.mobile },
       { header: 'gmail id', value: ({ record }) => record.email },
-      { header: 'DoB', value: ({ record }) => record.dob },
-      { header: 'Gender', value: ({ record }) => record.gender },
+      { header: 'DoB', date: true, value: ({ record }) => record.dob },
+      { header: 'Gender', value: ({ record }) => capitalize(record.gender) },
       { header: 'refered by', value: ({ record }, crewById) => referredBy(record, crewById) },
       { header: 'reffered person status', status: true },
       { header: 'aadhar number', value: ({ record }) => record.personalKyc?.aadhaarNumber },
@@ -101,8 +115,8 @@ const SHEETS = {
       { header: 'fuel type', value: ({ vehicle }) => vehicle.fuelType },
       { header: 'color', value: ({ vehicle }) => vehicle.vehicleColor },
       { header: 'seating [if given]', value: ({ vehicle }) => vehicle.passengerCapacity },
-      { header: 'date of mfg', value: ({ vehicle }) => vehicle.dateOfManufacture },
-      { header: 'date of reg', value: ({ vehicle }) => vehicle.registrationDate },
+      { header: 'date of mfg', date: true, value: ({ vehicle }) => vehicle.dateOfManufacture },
+      { header: 'date of reg', date: true, value: ({ vehicle }) => vehicle.registrationDate },
       { header: 'state of reg', value: ({ vehicle }) => vehicle.registrationState },
       { header: 'owner ship type', value: ({ vehicle }) => vehicle.ownershipType },
       { header: 'owner name', value: ({ record, vehicle }) => ownerName(record, vehicle) },
@@ -199,6 +213,12 @@ export async function exportKycSectionToExcel(section) {
       if (column.status) return;
 
       const value = column.value(item, crewById);
+      const date = column.date ? parseApiDate(value) : null;
+      if (date) {
+        cell.value = date;
+        cell.numFmt = 'dd-mm-yyyy';
+        return;
+      }
       if (!column.image) {
         cell.value = toCellText(value);
         cell.numFmt = '@';
@@ -237,9 +257,9 @@ export async function exportKycSectionToExcel(section) {
     }
     let longest = Math.min(column.header.length, 22);
     sheetColumn.eachCell((cell, rowNumber) => {
-      if (rowNumber > 1) longest = Math.max(longest, String(cell.value ?? '').length);
+      if (rowNumber > 1 && !(cell.value instanceof Date)) longest = Math.max(longest, String(cell.value ?? '').length);
     });
-    sheetColumn.width = Math.min(longest + 3, 40);
+    sheetColumn.width = Math.min(Math.max(longest + 3, column.date ? 13 : 0), 40);
   });
 
   await runWithLimit(imageTasks, IMAGE_CONCURRENCY);
