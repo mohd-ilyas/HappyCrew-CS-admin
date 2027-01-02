@@ -25,7 +25,8 @@ export default async function handler(req, res) {
     }
 
     if (packageId) {
-      const normalized = String(status || '').trim().toUpperCase();
+      const raw = String(status || '').trim().toUpperCase();
+      const normalized = raw === 'ACCEPTED' ? 'APPROVED' : raw;
       if (!['APPROVED', 'REJECTED', 'PENDING'].includes(normalized)) {
         return sendError(res, 400, 'status must be APPROVED, REJECTED, or PENDING');
       }

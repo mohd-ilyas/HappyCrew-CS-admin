@@ -32,6 +32,24 @@ export function formatCsTravel(t) {
     ? BUSINESS_LABEL_MAP[rawBiz] || String(rawBiz).toUpperCase()
     : 'PENDING UPLOAD';
 
+  const vehiclePricing = Array.isArray(t.vehiclePricing)
+    ? t.vehiclePricing
+        .filter((vp) => vp.vehicleEnabled || vp.pricingEnabled)
+        .map((vp) => ({
+          id: vp.id,
+          vehicleKey: vp.vehicleKey,
+          customName: vp.customName || null,
+          vehicleEnabled: Boolean(vp.vehicleEnabled),
+          tripCategory: vp.tripCategory,
+          serviceKey: vp.serviceKey,
+          pricingEnabled: Boolean(vp.pricingEnabled),
+          driverPrice: vp.driverPrice != null ? String(vp.driverPrice) : null,
+          vehicleRent: vp.vehicleRent != null ? String(vp.vehicleRent) : null,
+          kmLimit: vp.kmLimit != null ? Number(vp.kmLimit) : null,
+          pricePerKm: vp.pricePerKm != null ? String(vp.pricePerKm) : null,
+        }))
+    : [];
+
   return {
     id: t.id,
     travelId: t.travelId,
@@ -56,6 +74,7 @@ export function formatCsTravel(t) {
     gstCert: t.kyc?.gstCert || 'PENDING UPLOAD',
     kycStatus: t.kyc?.kycStatus || t.onboardingStatus || 'pending',
     services: enabledServices,
+    vehiclePricing,
     packages: (t.packages || []).map((p, idx) => ({
       id: p.id,
       serial: p.serial || String(idx + 1).padStart(2, '0'),

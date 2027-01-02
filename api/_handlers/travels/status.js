@@ -40,6 +40,7 @@ export default async function handler(req, res) {
       include: {
         kyc: true,
         services: true,
+        vehiclePricing: { orderBy: { createdAt: 'asc' } },
         packages: { orderBy: { createdAt: 'asc' } },
       },
     });

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Eye, X, Plus } from 'lucide-react';
-import { createTravel, getTravels, toggleTravelStatus } from '../services/csApi';
+import { createTravel, getTravels, reviewTravelPackage, toggleTravelStatus } from '../services/csApi';
 
 const EMPTY_FORM = {
   travelName: '',
@@ -35,6 +35,7 @@ export default function TravelsPage({ travelsList, setTravelsList }) {
   const [packagesModal, setPackagesModal] = useState(null); // travel row
   const [selectedPkg, setSelectedPkg] = useState(null);     // single package inspection
   const [busyId, setBusyId] = useState(null);
+  const [pkgBusy, setPkgBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -101,27 +102,34 @@ export default function TravelsPage({ travelsList, setTravelsList }) {
     }
   };
 
-  const handlePackageDecision = (travelId, pkgId, status) => {
-    setTravelsList((prev) =>
-      prev.map((t) => {
-        if (t.travelId !== travelId) return t;
-        const pkgs = (t.packages || DEFAULT_PACKAGES).map((p) =>
-          p.id === pkgId ? { ...p, status } : p
-        );
-        return { ...t, packages: pkgs };
-      })
-    );
-    setPackagesModal((prev) =>
-      prev
-        ? {
-            ...prev,
-            packages: (prev.packages || DEFAULT_PACKAGES).map((p) =>
-              p.id === pkgId ? { ...p, status } : p
-            ),
-          }
-        : prev
-    );
-    setSelectedPkg(null);
+  const handlePackageDecision = async (travelId, pkgId, status) => {
+    setPkgBusy(true);
+    try {
+      const updatedPkg = await reviewTravelPackage(travelId, pkgId, status);
+      const nextStatus = updatedPkg?.status || status;
+      setTravelsList((prev) =>
+        prev.map((t) => {
+          if (t.travelId !== travelId) return t;
+          const pkgs = (t.packages || DEFAULT_PACKAGES).map((p) =>
+            p.id === pkgId ? { ...p, status: nextStatus } : p
+          );
+          return { ...t, packages: pkgs };
+        })
+      );
+      setPackagesModal((prev) =>
+        prev
+          ? {
+              ...prev,
+              packages: (prev.packages || DEFAULT_PACKAGES).map((p) =>
+                p.id === pkgId ? { ...p, status: nextStatus } : p
+              ),
+            }
+          : prev
+      );
+      setSelectedPkg(null);
+    } finally {
+      setPkgBusy(false);
+    }
   };
 
   return (
@@ -333,26 +341,80 @@ export default function TravelsPage({ travelsList, setTravelsList }) {
       {/* ==================== MODAL 3: VEHICLES & SERVICES ==================== */}
       {servicesModal && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-white border-2 border-black w-full max-w-sm shadow-[5px_5px_0px_0px_#000]">
-            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase">
+          <div className="bg-white border-2 border-black w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-[5px_5px_0px_0px_#000]">
+            <div className="bg-black text-white px-4 py-2.5 flex items-center justify-between font-mono text-xs font-bold uppercase sticky top-0 z-10">
               <span>Vehicles &amp; Services — {servicesModal.travelId}</span>
               <button onClick={() => setServicesModal(null)} className="cursor-pointer">
                 <X size={15} />
               </button>
             </div>
-            <div className="p-4 space-y-2 font-mono text-xs">
-              {(servicesModal.services || []).length === 0 ? (
-                <div className="border border-black p-3 text-center text-neutral-500 uppercase">
-                  No services listed.
-                </div>
-              ) : (
-                servicesModal.services.map((s) => (
-                  <div key={s} className="border border-black p-2 font-bold bg-neutral-50">
-                    {s}
+            <div className="p-4 space-y-4 font-mono text-xs">
+              <div>
+                <div className="text-[11px] font-bold uppercase mb-1.5">Selected Services</div>
+                {(servicesModal.services || []).length === 0 ? (
+                  <div className="border border-black p-2.5 text-center text-neutral-500 uppercase">
+                    No services listed.
                   </div>
-                ))
-              )}
-              <div className="flex justify-end pt-2">
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {servicesModal.services.map((s) => (
+                      <span
+                        key={s}
+                        className="border border-black px-2 py-1 font-bold bg-neutral-100 uppercase text-[11px]"
+                      >
+                        {String(s).replace(/_/g, ' ')}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div className="text-[11px] font-bold uppercase mb-1.5">Vehicles &amp; Pricing</div>
+                {(servicesModal.vehiclePricing || []).length === 0 ? (
+                  <div className="border border-black p-2.5 text-center text-neutral-500 uppercase">
+                    No vehicles configured yet.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {Object.entries(
+                      (servicesModal.vehiclePricing || []).reduce((acc, vp) => {
+                        const label = vp.customName
+                          ? `${String(vp.vehicleKey || 'others').toUpperCase()} (${vp.customName.toUpperCase()})`
+                          : String(vp.vehicleKey || 'others').toUpperCase();
+                        if (!acc[label]) acc[label] = [];
+                        acc[label].push(vp);
+                        return acc;
+                      }, {})
+                    ).map(([vehicleLabel, rows]) => (
+                      <div key={vehicleLabel} className="border border-black p-2.5 bg-neutral-50 space-y-1.5">
+                        <div className="font-bold uppercase text-xs border-b border-black/20 pb-1">
+                          {vehicleLabel}
+                        </div>
+                        {rows
+                          .filter((r) => r.pricingEnabled)
+                          .map((r) => (
+                            <div
+                              key={r.id}
+                              className="text-[11px] flex flex-wrap items-center justify-between gap-2 bg-white border border-black/20 px-2 py-1"
+                            >
+                              <span className="font-bold uppercase">
+                                {String(r.tripCategory || '').replace(/_/g, ' ')} •{' '}
+                                {String(r.serviceKey || '').replace(/_/g, ' ')}
+                              </span>
+                              <span className="text-neutral-700">
+                                Driver: ₹{r.driverPrice || '0'} | Rent: ₹{r.vehicleRent || '0'} | KM:{' '}
+                                {r.kmLimit ?? '0'} | ₹{r.pricePerKm || '0'}/km
+                              </span>
+                            </div>
+                          ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-end pt-2 border-t border-black">
                 <button
                   onClick={() => setServicesModal(null)}
                   className="bg-black text-white px-4 py-1.5 font-bold uppercase cursor-pointer"
@@ -376,33 +438,41 @@ export default function TravelsPage({ travelsList, setTravelsList }) {
               </button>
             </div>
             <div className="p-4 space-y-2.5 font-mono text-xs">
-              {(packagesModal.packages || []).map((pkg) => (
-                <div
-                  key={pkg.id}
-                  className="border border-black px-3 py-2.5 flex items-center justify-between gap-3 bg-white hover:bg-neutral-50"
-                >
-                  <div className="flex items-center gap-4">
-                    <span className="font-bold">{pkg.serial}</span>
-                    <span className="font-semibold">{pkg.name}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`px-1.5 py-0.5 text-[9px] font-bold border border-black ${
-                        pkg.status === 'ACCEPTED' ? 'bg-black text-white' : 'bg-white text-black'
-                      }`}
-                    >
-                      {pkg.status}
-                    </span>
-                    <button
-                      onClick={() => setSelectedPkg(pkg)}
-                      className="border border-black p-1 hover:bg-black hover:text-white cursor-pointer"
-                      title="Inspect Package"
-                    >
-                      <Eye size={14} />
-                    </button>
-                  </div>
+              {(packagesModal.packages || []).length === 0 ? (
+                <div className="border border-black p-3 text-center text-neutral-500 uppercase">
+                  No packages submitted yet.
                 </div>
-              ))}
+              ) : (
+                (packagesModal.packages || []).map((pkg) => (
+                  <div
+                    key={pkg.id}
+                    className="border border-black px-3 py-2.5 flex items-center justify-between gap-3 bg-white hover:bg-neutral-50"
+                  >
+                    <div className="flex items-center gap-4">
+                      <span className="font-bold">{pkg.serial}</span>
+                      <span className="font-semibold">{pkg.name}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`px-1.5 py-0.5 text-[9px] font-bold border border-black ${
+                          pkg.status === 'APPROVED' || pkg.status === 'ACCEPTED'
+                            ? 'bg-black text-white'
+                            : 'bg-white text-black'
+                        }`}
+                      >
+                        {pkg.status}
+                      </span>
+                      <button
+                        onClick={() => setSelectedPkg(pkg)}
+                        className="border border-black p-1 hover:bg-black hover:text-white cursor-pointer"
+                        title="Inspect Package"
+                      >
+                        <Eye size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>
@@ -448,18 +518,20 @@ export default function TravelsPage({ travelsList, setTravelsList }) {
               </div>
               <div className="flex items-center gap-2 pt-2 border-t border-black">
                 <button
+                  disabled={pkgBusy}
                   onClick={() =>
-                    handlePackageDecision(packagesModal.travelId, selectedPkg.id, 'ACCEPTED')
+                    handlePackageDecision(packagesModal.travelId, selectedPkg.id, 'APPROVED')
                   }
-                  className="flex-1 bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer"
+                  className="flex-1 bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer disabled:opacity-40"
                 >
-                  Accept
+                  {pkgBusy ? 'Saving...' : 'Accept'}
                 </button>
                 <button
+                  disabled={pkgBusy}
                   onClick={() =>
                     handlePackageDecision(packagesModal.travelId, selectedPkg.id, 'REJECTED')
                   }
-                  className="flex-1 border border-black bg-white text-black py-2 font-bold uppercase hover:bg-neutral-100 cursor-pointer"
+                  className="flex-1 border border-black bg-white text-black py-2 font-bold uppercase hover:bg-neutral-100 cursor-pointer disabled:opacity-40"
                 >
                   Reject
                 </button>

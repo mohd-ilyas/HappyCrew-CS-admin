@@ -257,6 +257,25 @@ export async function toggleTravelStatus(travelId) {
   return data.travel;
 }
 
+export async function reviewTravelPackage(travelId, packageId, status, rejectionReason = '') {
+  const data = await apiRequest(
+    `/api/cs/travels/${encodeURIComponent(travelId)}/packages/${encodeURIComponent(packageId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status, rejectionReason }),
+    }
+  );
+  return data.package;
+}
+
+export async function reviewTravelKyc(travelId, status, rejectionReason = '') {
+  const data = await apiRequest(`/api/cs/travels/${encodeURIComponent(travelId)}/kyc`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status, rejectionReason }),
+  });
+  return data.kyc;
+}
+
 // ============================================================================
 // 5. DELETED RECORDS (10 Deleted Accounts & Deleted Vehicles)
 // ============================================================================
