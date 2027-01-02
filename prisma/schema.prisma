@@ -216,3 +216,50 @@ model DriverDocument {
   @@unique([driverId, field])
   @@map("driver_documents")
 }
+
+enum TravelStatus {
+  ACTIVE
+  BLOCKED
+}
+
+model TravelPartner {
+  id                String          @id @default(uuid()) @db.Uuid
+  travelId          String          @unique @map("travel_id")
+  travelName        String          @map("travel_name")
+  cityTown          String?         @map("city_town")
+  email             String?
+  mobileNumber      String          @map("mobile_number")
+  managerName       String?         @map("manager_name")
+  managerMobile     String?         @map("manager_mobile")
+  username          String          @unique
+  passwordHash      String?         @map("password_hash")
+  businessType      String          @default("PVT") @map("business_type")
+  incorporationCert String?         @map("incorporation_cert")
+  businessPan       String?         @map("business_pan")
+  gstinNumber       String?         @map("gstin_number")
+  gstCert           String?         @map("gst_cert")
+  services          String[]        @default(["INTERCITY 4W"])
+  status            TravelStatus    @default(ACTIVE)
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  packages          TravelPackage[]
+
+  @@map("travel_partners")
+}
+
+model TravelPackage {
+  id          String        @id @default(uuid()) @db.Uuid
+  travelId    String        @map("travel_id") @db.Uuid
+  serial      String
+  name        String
+  description String?
+  price       String
+  status      String        @default("PENDING")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  travel      TravelPartner @relation(fields: [travelId], references: [id], onDelete: Cascade)
+
+  @@map("travel_packages")
+}

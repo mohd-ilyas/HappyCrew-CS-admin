@@ -11,6 +11,8 @@ import crewStatusHandler from './api/cs/crew/[crewId]/status.js';
 import crewVehiclesHandler from './api/cs/crew/[crewId]/vehicles.js';
 import authLoginHandler from './api/auth/login.js';
 import masterAdminsHandler from './api/master/admins.js';
+import travelsIndexHandler from './api/cs/travels/index.js';
+import travelsStatusHandler from './api/cs/travels/[travelId]/status.js';
 import deletedVehiclesHandler from './api/cs/deleted-vehicles.js';
 
 const app = express();
@@ -56,7 +58,8 @@ app.all('/api/cs/crew/:crewId/vehicles', adapt(crewVehiclesHandler));
 app.all('/api/cs/deleted-vehicles', adapt(deletedVehiclesHandler));
 
 app.get('/api/cs/tickets', (_req, res) => res.json({ ok: true, tickets: [] }));
-app.get('/api/cs/travels', (_req, res) => res.json({ ok: true, travels: [] }));
+app.all('/api/cs/travels', adapt(travelsIndexHandler));
+app.all('/api/cs/travels/:travelId/status', adapt(travelsStatusHandler));
 
 app.use((err, _req, res, _next) => {
   console.error('[server] Unhandled error:', err);

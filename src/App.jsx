@@ -519,8 +519,7 @@ export default function App() {
               {activeTab === 'travels' && (
                 <TravelsPage
                   travelsList={travelsList}
-                  onCreateTravel={handleCreateTravel}
-                  onToggleStatus={handleToggleTravelStatus}
+                  setTravelsList={setTravelsList}
                 />
               )}
 
