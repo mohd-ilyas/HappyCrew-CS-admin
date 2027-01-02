@@ -13,6 +13,12 @@ import authLoginHandler from './api/_handlers/auth/login.js';
 import masterAdminsHandler from './api/_handlers/master/admins.js';
 import travelsIndexHandler from './api/_handlers/travels/index.js';
 import travelsStatusHandler from './api/_handlers/travels/status.js';
+import travelAuthLoginHandler from './api/_handlers/travels/authLogin.js';
+import travelProfileHandler from './api/_handlers/travels/profile.js';
+import travelKycHandler from './api/_handlers/travels/kyc.js';
+import travelServicesHandler from './api/_handlers/travels/services.js';
+import travelVehiclePricingHandler from './api/_handlers/travels/vehiclePricing.js';
+import travelPackagesHandler from './api/_handlers/travels/packages.js';
 import deletedVehiclesHandler from './api/cs/deleted-vehicles.js';
 
 const app = express();
@@ -60,6 +66,12 @@ app.all('/api/cs/deleted-vehicles', adapt(deletedVehiclesHandler));
 app.get('/api/cs/tickets', (_req, res) => res.json({ ok: true, tickets: [] }));
 app.all('/api/cs/travels', adapt(travelsIndexHandler));
 app.all('/api/cs/travels/:travelId/status', adapt(travelsStatusHandler));
+app.all('/api/travels/auth/login', adapt(travelAuthLoginHandler));
+app.all('/api/travels/profile', adapt(travelProfileHandler));
+app.all('/api/travels/kyc', adapt(travelKycHandler));
+app.all('/api/travels/services', adapt(travelServicesHandler));
+app.all('/api/travels/vehicle-pricing', adapt(travelVehiclePricingHandler));
+app.all('/api/travels/packages', adapt(travelPackagesHandler));
 
 app.use((err, _req, res, _next) => {
   console.error('[server] Unhandled error:', err);

@@ -1,53 +1,6 @@
 import prisma from '../../_lib/prisma.js';
 import { setCors, sendError } from '../../_lib/cors.js';
-
-let travelTablesEnsured = false;
-async function ensureTravelTables() {
-  if (travelTablesEnsured) return;
-  await prisma.$executeRawUnsafe(`
-    DO $$ BEGIN
-      CREATE TYPE "TravelStatus" AS ENUM ('ACTIVE', 'BLOCKED');
-    EXCEPTION WHEN duplicate_object THEN null;
-    END $$;
-  `);
-  await prisma.$executeRawUnsafe(`
-    CREATE TABLE IF NOT EXISTS travel_partners (
-      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      travel_id TEXT UNIQUE NOT NULL,
-      travel_name TEXT NOT NULL,
-      city_town TEXT,
-      email TEXT,
-      mobile_number TEXT NOT NULL,
-      manager_name TEXT,
-      manager_mobile TEXT,
-      username TEXT UNIQUE NOT NULL,
-      password_hash TEXT,
-      business_type TEXT NOT NULL DEFAULT 'PVT',
-      incorporation_cert TEXT,
-      business_pan TEXT,
-      gstin_number TEXT,
-      gst_cert TEXT,
-      services TEXT[] NOT NULL DEFAULT ARRAY['INTERCITY 4W']::TEXT[],
-      status "TravelStatus" NOT NULL DEFAULT 'ACTIVE',
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
-  await prisma.$executeRawUnsafe(`
-    CREATE TABLE IF NOT EXISTS travel_packages (
-      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      travel_id UUID NOT NULL REFERENCES travel_partners(id) ON DELETE CASCADE,
-      serial TEXT NOT NULL,
-      name TEXT NOT NULL,
-      description TEXT,
-      price TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'PENDING',
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
-  travelTablesEnsured = true;
-}
+import { ensureTravelTables } from '../../_lib/travelStore.js';
 
 function formatTravel(t) {
   return {
