@@ -5,11 +5,12 @@ let adminTableEnsured = false;
 const MASTER_USERNAME = (process.env.MASTER_ADMIN_USER || 'EVORES_MASTER_01').trim();
 const MASTER_PASSWORD = process.env.MASTER_ADMIN_PASS || 'Ev0r3s#Master@2027!';
 
-const DEFAULT_CS_ADMINS = [
-  { id: 'adm-001', name: 'CS ADMIN', username: 'CS ADMIN', password: 'happyride-cs', status: 'ACTIVE' },
-  { id: 'adm-002', name: 'ARAVIND', username: 'ARAVIND', password: 'aravind@123', status: 'ACTIVE' },
-  { id: 'adm-003', name: 'PRIYA', username: 'PRIYA', password: 'priya@123', status: 'ACTIVE' },
-];
+const MASTER_ADMIN = {
+  id: 'master-admin',
+  name: MASTER_USERNAME.toUpperCase(),
+  username: MASTER_USERNAME.toUpperCase(),
+  role: 'MASTER_ADMIN',
+};
 
 async function ensureAdminTable() {
   if (adminTableEnsured) return;
@@ -25,29 +26,12 @@ async function ensureAdminTable() {
     )
   `);
 
-  const existing = await prisma.$queryRawUnsafe(`SELECT COUNT(*)::int AS cnt FROM cs_admin_accounts`);
-  if ((existing?.[0]?.cnt || 0) === 0) {
-    for (const adm of DEFAULT_CS_ADMINS) {
-      await prisma.$executeRawUnsafe(
-        `
-        INSERT INTO cs_admin_accounts (id, name, username, password, role, status)
-        VALUES ($1, $2, $3, $4, 'CS_ADMIN', $5)
-        ON CONFLICT (username) DO NOTHING
-        `,
-        adm.id,
-        adm.name,
-        adm.username.toUpperCase(),
-        adm.password,
-        adm.status
-      );
-    }
-  }
   adminTableEnsured = true;
 }
 
 export async function authenticateAdmin(usernameInput, passwordInput, requestedRole) {
   const uname = String(usernameInput || '').trim().toUpperCase();
-  const pwd = String(passwordInput || '');
+  const pwd = String(passwordInput || '').trim();
 
   // Check Master Admin (single-person default access)
   if (
@@ -55,83 +39,76 @@ export async function authenticateAdmin(usernameInput, passwordInput, requestedR
     pwd === MASTER_PASSWORD &&
     (!requestedRole || requestedRole === 'MASTER_ADMIN')
   ) {
-    return {
-      ok: true,
-      user: {
-        id: 'master-admin',
-        name: MASTER_USERNAME.toUpperCase(),
-        username: MASTER_USERNAME.toUpperCase(),
-        role: 'MASTER_ADMIN',
-      },
-    };
+    return { ok: true, user: MASTER_ADMIN };
   }
 
   if (requestedRole === 'MASTER_ADMIN') {
     return { ok: false, error: 'Invalid Master Admin credentials.' };
   }
 
-  try {
-    await ensureAdminTable();
-    const rows = await prisma.$queryRawUnsafe(
-      `SELECT id, name, username, password, role, status FROM cs_admin_accounts WHERE UPPER(username) = $1 LIMIT 1`,
-      uname
-    );
-    const admin = rows?.[0];
-    if (admin) {
-      if (admin.status === 'BLOCKED') {
-        return { ok: false, error: 'This CS Admin account is blocked by Master Admin.' };
-      }
-      if (admin.password !== pwd) {
-        return { ok: false, error: 'Invalid CS Admin credentials.' };
-      }
-      return {
-        ok: true,
-        user: {
-          id: admin.id,
-          name: admin.name,
-          username: admin.username,
-          role: 'CS_ADMIN',
-        },
-      };
-    }
-  } catch {
-    // Fallback to default CS admins if DB table unavailable
-    const fallback = DEFAULT_CS_ADMINS.find(
-      (a) => a.username.toUpperCase() === uname && a.password === pwd
-    );
-    if (fallback) {
-      return {
-        ok: true,
-        user: {
-          id: fallback.id,
-          name: fallback.name,
-          username: fallback.username,
-          role: 'CS_ADMIN',
-        },
-      };
-    }
+  await ensureAdminTable();
+  const rows = await prisma.$queryRawUnsafe(
+    `SELECT id, name, username, password, status FROM cs_admin_accounts WHERE UPPER(username) = $1 LIMIT 1`,
+    uname
+  );
+  const admin = rows?.[0];
+  if (!admin || admin.password !== pwd) {
+    return { ok: false, error: 'Invalid username or password.' };
   }
+  if (admin.status === 'BLOCKED') {
+    return { ok: false, error: 'This CS Admin account is blocked by Master Admin.' };
+  }
+  return {
+    ok: true,
+    user: { id: admin.id, name: admin.name, username: admin.username, role: 'CS_ADMIN' },
+  };
+}
 
-  return { ok: false, error: 'Invalid username or password.' };
+export async function findActiveAdminById(id) {
+  if (id === MASTER_ADMIN.id) return MASTER_ADMIN;
+  await ensureAdminTable();
+  const rows = await prisma.$queryRawUnsafe(
+    `SELECT id, name, username FROM cs_admin_accounts WHERE id = $1 AND status = 'ACTIVE' LIMIT 1`,
+    String(id)
+  );
+  return rows?.[0] ? { ...rows[0], role: 'CS_ADMIN' } : null;
+}
+
+export async function getCsAdminPassword(id) {
+  await ensureAdminTable();
+  const rows = await prisma.$queryRawUnsafe(
+    `SELECT password FROM cs_admin_accounts WHERE id = $1 LIMIT 1`,
+    String(id)
+  );
+  if (!rows?.[0]) throw new Error('Admin not found.');
+  return rows[0].password;
+}
+
+export async function changeCsAdminPassword(id, password) {
+  const cleanPass = String(password || '').trim();
+  if (!cleanPass) throw new Error('Password is required.');
+  await ensureAdminTable();
+  const updatedCount = await prisma.$executeRawUnsafe(
+    `UPDATE cs_admin_accounts SET password = $1 WHERE id = $2`,
+    cleanPass,
+    String(id)
+  );
+  if (!updatedCount) throw new Error('Admin not found.');
 }
 
 export async function listCsAdmins() {
-  try {
-    await ensureAdminTable();
-    const rows = await prisma.$queryRawUnsafe(
-      `SELECT id, name, username, role, status, created_at FROM cs_admin_accounts ORDER BY created_at ASC`
-    );
-    return (rows || []).map((r) => ({
-      id: r.id,
-      name: r.name,
-      username: r.username,
-      role: r.role,
-      status: r.status,
-      createdAt: r.created_at,
-    }));
-  } catch {
-    return DEFAULT_CS_ADMINS.map(({ password: _p, ...rest }) => rest);
-  }
+  await ensureAdminTable();
+  const rows = await prisma.$queryRawUnsafe(
+    `SELECT id, name, username, role, status, created_at FROM cs_admin_accounts ORDER BY created_at ASC`
+  );
+  return (rows || []).map((r) => ({
+    id: r.id,
+    name: r.name,
+    username: r.username,
+    role: r.role,
+    status: r.status,
+    createdAt: r.created_at,
+  }));
 }
 
 export async function createCsAdmin({ name, username, password }) {
@@ -141,6 +118,13 @@ export async function createCsAdmin({ name, username, password }) {
   const cleanPass = String(password || '').trim();
   if (!cleanName || !cleanUser || !cleanPass) {
     throw new Error('Name, username, and password are required.');
+  }
+  const taken = await prisma.$queryRawUnsafe(
+    `SELECT id FROM cs_admin_accounts WHERE UPPER(username) = $1 LIMIT 1`,
+    cleanUser
+  );
+  if (taken?.length || cleanUser === MASTER_ADMIN.username) {
+    throw new Error('This username is already used.');
   }
   const id = `adm-${Date.now().toString(36)}`;
   await prisma.$executeRawUnsafe(

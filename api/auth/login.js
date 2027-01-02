@@ -1,4 +1,5 @@
 import { setCors, sendError } from '../_lib/cors.js';
+import { createAdminToken } from '../_lib/adminAuth.js';
 import { authenticateAdmin } from '../_lib/adminStore.js';
 
 export default async function handler(req, res) {
@@ -14,7 +15,10 @@ export default async function handler(req, res) {
     if (!result.ok) {
       return sendError(res, 401, result.error || 'Invalid credentials');
     }
-    return res.status(200).json({ ok: true, user: result.user });
+    return res.status(200).json({
+      ok: true,
+      user: { ...result.user, token: createAdminToken(result.user.id) },
+    });
   } catch (err) {
     return sendError(res, 500, 'Login failed', err.message);
   }

@@ -4,21 +4,16 @@ import { loginAdmin } from '../services/csApi';
 
 export default function LoginPage({ onLogin }) {
   const [role, setRole] = useState('CS_ADMIN'); // 'CS_ADMIN' | 'MASTER_ADMIN'
-  const [username, setUsername] = useState('CS ADMIN');
-  const [password, setPassword] = useState('happyride-cs');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   function handleRoleSwitch(nextRole) {
     setRole(nextRole);
     setError('');
-    if (nextRole === 'MASTER_ADMIN') {
-      setUsername('EVORES_MASTER_01');
-      setPassword('Ev0r3s#Master@2027!');
-    } else {
-      setUsername('CS ADMIN');
-      setPassword('happyride-cs');
-    }
+    setUsername('');
+    setPassword('');
   }
 
   async function handleSubmit(e) {
@@ -42,6 +37,7 @@ export default function LoginPage({ onLogin }) {
         name: user.name,
         username: user.username,
         role: user.role,
+        token: user.token,
         loggedInAt: new Date().toISOString(),
       });
     } catch (err) {
@@ -135,7 +131,7 @@ export default function LoginPage({ onLogin }) {
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder={role === 'MASTER_ADMIN' ? 'ENTER MASTER ADMIN ID' : 'CS ADMIN'}
+                placeholder={role === 'MASTER_ADMIN' ? 'ENTER MASTER ADMIN ID' : 'ENTER USERNAME / CS ID'}
                 className="w-full border border-black px-3 py-2 text-xs uppercase bg-white focus:outline-none focus:bg-neutral-50"
                 autoComplete="username"
               />

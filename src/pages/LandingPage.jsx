@@ -38,7 +38,7 @@ export default function LandingPage({
             icon: ShieldCheck,
           },
           {
-            num: '08',
+            num: '09',
             title: 'Track Ride',
             value: 'LIVE',
             meta: 'REAL-TIME MONITORING',

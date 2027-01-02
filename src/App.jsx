@@ -10,6 +10,7 @@ import KycHistoryPage from './pages/KycHistoryPage';
 import CrewDataPage from './pages/CrewDataPage';
 import TravelsPage from './pages/TravelsPage';
 import DeletedVehiclesPage from './pages/DeletedVehiclesPage';
+import AdminLogsPage from './pages/AdminLogsPage';
 import ManageAdminsPage from './pages/ManageAdminsPage';
 import PlaceholderPage from './pages/PlaceholderPage';
 import {
@@ -19,6 +20,7 @@ import {
 } from './data/csMockData';
 import { subscribeToDriverRealtime } from './lib/realtime';
 import {
+  SESSION_EXPIRED_EVENT,
   closeTicket,
   createCsAdmin,
   createTravel,
@@ -40,7 +42,9 @@ import {
 function readStoredSession() {
   try {
     const raw = localStorage.getItem(SESSION_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
+    const stored = raw ? JSON.parse(raw) : null;
+    // Sessions saved before database sign-in have no token and must sign in again
+    return stored?.token ? stored : null;
   } catch {
     return null;
   }
@@ -72,13 +76,13 @@ const PLACEHOLDER_META = {
     plannedEndpoint: 'GET /api/cs/users • PATCH /api/cs/users/:userId/status',
   },
   'track-ride': {
-    num: '07 / 08',
+    num: '07 / 09',
     label: 'Track Ride',
     description: 'Live active ride telemetry, driver GPS coordinates, and SOS alerts.',
     plannedEndpoint: 'GET /api/ops/rides/live • WS /ws/track-ride',
   },
   announcements: {
-    num: '09',
+    num: '10',
     label: 'Announcements',
     description: 'Broadcast operational alerts and policy updates to Crew and Travels.',
     plannedEndpoint: 'GET /api/master/announcements • POST /api/master/announcements',
@@ -335,6 +339,11 @@ export default function App() {
     setAdminsList((prev) => prev.filter((a) => a.id !== id));
   }
 
+  useEffect(() => {
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleLogout);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleLogout);
+  }, []);
+
   if (!session) {
     return <LoginPage onLogin={handleLogin} />;
   }
@@ -495,6 +504,8 @@ export default function App() {
                   onDeleteAdmin={handleDeleteAdmin}
                 />
               )}
+
+              {activeTab === 'admin-logs' && isMasterAdmin && <AdminLogsPage admins={adminsList} />}
 
               {activeTab === 'travels' && (
                 <TravelsPage

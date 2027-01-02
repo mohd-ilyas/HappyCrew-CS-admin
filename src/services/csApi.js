@@ -1,10 +1,23 @@
 // src/services/csApi.js
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+import { SESSION_STORAGE_KEY } from '../data/csMockData';
+import { API_BASE } from '../lib/apiBase';
+
+export const SESSION_EXPIRED_EVENT = 'admin-session-expired';
+
+function getAuthHeader() {
+  try {
+    const token = JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY))?.token;
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
 
 async function apiRequest(path, options = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
     headers: {
       'Content-Type': 'application/json',
+      ...getAuthHeader(),
       ...(options.headers || {}),
     },
     ...options,
@@ -16,6 +29,9 @@ async function apiRequest(path, options = {}) {
   }
 
   const data = await res.json();
+  if (res.status === 401 && path !== '/api/auth/login') {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
   if (!res.ok || data?.ok === false) {
     throw new Error(data?.error || `Request failed (${res.status})`);
   }
@@ -39,37 +55,12 @@ export async function getDriverById(idOrCrewId) {
 // ============================================================================
 // 0B. AUTH & MASTER ADMIN — MANAGE ADMINS
 // ============================================================================
-const DEFAULT_LOCAL_ACCOUNTS = [
-  { id: 'master-admin', name: 'MASTER ADMIN', username: 'EVORES_MASTER_01', password: 'Ev0r3s#Master@2027!', role: 'MASTER_ADMIN' },
-  { id: 'adm-001', name: 'CS ADMIN', username: 'CS ADMIN', password: 'happyride-cs', role: 'CS_ADMIN' },
-  { id: 'adm-002', name: 'ARAVIND', username: 'ARAVIND', password: 'aravind@123', role: 'CS_ADMIN' },
-  { id: 'adm-003', name: 'PRIYA', username: 'PRIYA', password: 'priya@123', role: 'CS_ADMIN' },
-];
-
 export async function loginAdmin({ username, password, role }) {
-  try {
-    const data = await apiRequest('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ username, password, role }),
-    });
-    return data.user;
-  } catch (err) {
-    // Fallback if backend hasn't deployed /api/auth/login yet (404)
-    if (String(err?.message || '').includes('404')) {
-      const uname = String(username || '').trim().toUpperCase();
-      const pwd = String(password || '');
-      const match = DEFAULT_LOCAL_ACCOUNTS.find(
-        (a) =>
-          a.username === uname &&
-          a.password === pwd &&
-          (!role || a.role === role)
-      );
-      if (match) {
-        return { id: match.id, name: match.name, username: match.username, role: match.role };
-      }
-    }
-    throw err;
-  }
+  const data = await apiRequest('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password, role }),
+  });
+  return data.user;
 }
 
 export async function getCsAdmins() {
@@ -91,6 +82,24 @@ export async function toggleCsAdminStatus(id) {
     body: JSON.stringify({ id }),
   });
   return data.admin;
+}
+
+export async function getCsAdminPassword(id) {
+  const data = await apiRequest(`/api/master/admins?scope=password&id=${encodeURIComponent(id)}`);
+  return data.password;
+}
+
+export async function changeCsAdminPassword(id, password) {
+  await apiRequest('/api/master/admins', {
+    method: 'PATCH',
+    body: JSON.stringify({ id, password }),
+  });
+}
+
+export async function getAdminLogs({ admin = '', crew = '' } = {}) {
+  const qs = new URLSearchParams({ scope: 'logs', admin, crew }).toString();
+  const data = await apiRequest(`/api/master/admins?${qs}`);
+  return data.logs || [];
 }
 
 export async function deleteCsAdmin(id) {

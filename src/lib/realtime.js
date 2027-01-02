@@ -1,8 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
+import { API_BASE } from './apiBase';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
 export const supabase =
   supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
@@ -49,7 +49,7 @@ export function subscribeToDriverRealtime(onChange, { pollIntervalMs = 2500 } = 
   let eventSource = null;
   if (typeof EventSource !== 'undefined' && !supabase) {
     try {
-      eventSource = new EventSource(`${apiBaseUrl}/api/drivers/stream`);
+      eventSource = new EventSource(`${API_BASE}/api/drivers/stream`);
       eventSource.addEventListener('snapshot', triggerSync);
     } catch {
       // ignore EventSource init failure

@@ -1,4 +1,5 @@
 import prisma from '../../../_lib/prisma.js';
+import { requireAdmin } from '../../../_lib/adminAuth.js';
 import { setCors, sendError } from '../../../_lib/cors.js';
 import { findDriverByIdOrCrewId } from '../../../_lib/driverLookup.js';
 import { mapVehicleToCrewVehicle, resolveDocUrlsMap } from '../../../_lib/mappers.js';
@@ -60,6 +61,9 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'PATCH') {
+      const admin = await requireAdmin(req, res);
+      if (!admin) return;
+
       const { vehicleId, status, reason = '' } = req.body || {};
       const idx = (driver.vehicles || []).findIndex((v) => v.id === vehicleId);
       const vehicle = idx >= 0 ? driver.vehicles[idx] : null;
@@ -122,6 +126,7 @@ export default async function handler(req, res) {
       await Promise.all([
         saveReview(driver.id, prevReview.rejectionReason, nextDetails),
         appendAuditLog({
+          admin,
           driverId: driver.id,
           crewId: driver.crewId || driver.id,
           fullName: driver.fullName,

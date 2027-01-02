@@ -1,4 +1,5 @@
 import prisma from '../../../_lib/prisma.js';
+import { requireAdmin } from '../../../_lib/adminAuth.js';
 import { setCors, sendError } from '../../../_lib/cors.js';
 import { DRIVER_FULL_INCLUDE, findDriverByIdOrCrewId } from '../../../_lib/driverLookup.js';
 import { mapDriverToCrewRow } from '../../../_lib/mappers.js';
@@ -20,6 +21,9 @@ export default async function handler(req, res) {
   if (!crewId) return sendError(res, 400, 'crewId is required');
 
   try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+
     const driver = await findDriverByIdOrCrewId(String(crewId));
     if (!driver) return sendError(res, 404, 'Crew member not found');
 
@@ -55,6 +59,7 @@ export default async function handler(req, res) {
       }),
       saveReview(driver.id, prevReview.rejectionReason, prevDetails),
       appendAuditLog({
+        admin,
         driverId: driver.id,
         crewId: driver.crewId || driver.id,
         fullName: driver.fullName,

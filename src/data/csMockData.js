@@ -23,8 +23,9 @@ export const MASTER_ADMIN_NAV_ITEMS = [
   { id: 'crew-data', num: '05', label: 'Crew Data' },
   { id: 'travels', num: '06', label: 'Travels' },
   { id: 'manage-admins', num: '07', label: 'Manage Admins' },
-  { id: 'track-ride', num: '08', label: 'Track Ride' },
-  { id: 'announcements', num: '09', label: 'Announcements' },
+  { id: 'admin-logs', num: '08', label: 'Admin Logs' },
+  { id: 'track-ride', num: '09', label: 'Track Ride' },
+  { id: 'announcements', num: '10', label: 'Announcements' },
 ];
 
 export const NAV_ITEMS = CS_ADMIN_NAV_ITEMS;
