@@ -516,26 +516,40 @@ export default function TravelsPage({ travelsList, setTravelsList }) {
                   className="w-full border border-black px-2.5 py-1.5 bg-neutral-50 text-xs focus:outline-none"
                 />
               </div>
-              <div className="flex items-center gap-2 pt-2 border-t border-black">
-                <button
-                  disabled={pkgBusy}
-                  onClick={() =>
-                    handlePackageDecision(packagesModal.travelId, selectedPkg.id, 'APPROVED')
-                  }
-                  className="flex-1 bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer disabled:opacity-40"
-                >
-                  {pkgBusy ? 'Saving...' : 'Accept'}
-                </button>
-                <button
-                  disabled={pkgBusy}
-                  onClick={() =>
-                    handlePackageDecision(packagesModal.travelId, selectedPkg.id, 'REJECTED')
-                  }
-                  className="flex-1 border border-black bg-white text-black py-2 font-bold uppercase hover:bg-neutral-100 cursor-pointer disabled:opacity-40"
-                >
-                  Reject
-                </button>
-              </div>
+              {selectedPkg.status === 'APPROVED' || selectedPkg.status === 'ACCEPTED' ? (
+                <div className="pt-2 border-t border-black">
+                  <div className="border border-black bg-black text-white py-2 text-center font-bold uppercase">
+                    Already Approved
+                  </div>
+                </div>
+              ) : selectedPkg.status === 'REJECTED' ? (
+                <div className="pt-2 border-t border-black">
+                  <div className="border border-black bg-neutral-100 text-black py-2 text-center font-bold uppercase">
+                    Already Rejected
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 pt-2 border-t border-black">
+                  <button
+                    disabled={pkgBusy}
+                    onClick={() =>
+                      handlePackageDecision(packagesModal.travelId, selectedPkg.id, 'APPROVED')
+                    }
+                    className="flex-1 bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer disabled:opacity-40"
+                  >
+                    {pkgBusy ? 'Saving...' : 'Accept'}
+                  </button>
+                  <button
+                    disabled={pkgBusy}
+                    onClick={() =>
+                      handlePackageDecision(packagesModal.travelId, selectedPkg.id, 'REJECTED')
+                    }
+                    className="flex-1 border border-black bg-white text-black py-2 font-bold uppercase hover:bg-neutral-100 cursor-pointer disabled:opacity-40"
+                  >
+                    Reject
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>

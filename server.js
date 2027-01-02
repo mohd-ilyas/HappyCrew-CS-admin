@@ -20,6 +20,8 @@ import travelKycHandler from './api/_handlers/travels/kyc.js';
 import travelServicesHandler from './api/_handlers/travels/services.js';
 import travelVehiclePricingHandler from './api/_handlers/travels/vehiclePricing.js';
 import travelPackagesHandler from './api/_handlers/travels/packages.js';
+import travelNotificationsHandler from './api/_handlers/travels/notifications.js';
+import travelBookingsHandler from './api/_handlers/travels/bookings.js';
 import deletedVehiclesHandler from './api/cs/deleted-vehicles.js';
 
 const app = express();
@@ -75,6 +77,8 @@ app.all('/api/travels/kyc', adapt(travelKycHandler));
 app.all('/api/travels/services', adapt(travelServicesHandler));
 app.all('/api/travels/vehicle-pricing', adapt(travelVehiclePricingHandler));
 app.all('/api/travels/packages', adapt(travelPackagesHandler));
+app.all('/api/travels/notifications', adapt(travelNotificationsHandler));
+app.all('/api/travels/bookings', adapt(travelBookingsHandler));
 
 app.use((err, _req, res, _next) => {
   console.error('[server] Unhandled error:', err);

@@ -40,13 +40,27 @@ export default async function handler(req, res) {
         return sendError(res, 404, 'Travel package not found');
       }
 
+      const reason = normalized === 'REJECTED' ? String(rejectionReason || '').trim() || null : null;
       const updatedPkg = await travelsPrisma.travelPackage.update({
         where: { id: pkg.id },
         data: {
           status: normalized,
-          rejectionReason: normalized === 'REJECTED' ? String(rejectionReason || '').trim() || null : null,
+          rejectionReason: reason,
         },
       });
+
+      if (normalized === 'APPROVED' || normalized === 'REJECTED') {
+        await travelsPrisma.travelNotification.create({
+          data: {
+            travelPartnerId: partner.id,
+            title: normalized === 'APPROVED' ? 'Package Approved' : 'Package Rejected',
+            message:
+              normalized === 'APPROVED'
+                ? `Your package "${pkg.name}" (₹${pkg.price}) has been approved by CS Admin.`
+                : `Your package "${pkg.name}" was rejected.${reason ? ` Reason: ${reason}` : ''}`,
+          },
+        });
+      }
 
       return res.status(200).json({ ok: true, package: updatedPkg });
     }
@@ -56,12 +70,13 @@ export default async function handler(req, res) {
       return sendError(res, 400, 'status must be approved, rejected, or pending');
     }
 
+    const kycReason = kycStatus === 'rejected' ? String(rejectionReason || '').trim() || null : null;
     const [updatedKyc] = await travelsPrisma.$transaction([
       travelsPrisma.travelKyc.update({
         where: { travelPartnerId: partner.id },
         data: {
           kycStatus,
-          rejectionReason: kycStatus === 'rejected' ? String(rejectionReason || '').trim() || null : null,
+          rejectionReason: kycReason,
           reviewedAt: new Date(),
         },
       }),
@@ -70,6 +85,19 @@ export default async function handler(req, res) {
         data: { onboardingStatus: kycStatus },
       }),
     ]);
+
+    if (kycStatus === 'approved' || kycStatus === 'rejected') {
+      await travelsPrisma.travelNotification.create({
+        data: {
+          travelPartnerId: partner.id,
+          title: kycStatus === 'approved' ? 'KYC Approved' : 'KYC Rejected',
+          message:
+            kycStatus === 'approved'
+              ? 'Your business KYC has been approved by CS Admin.'
+              : `Your business KYC was rejected.${kycReason ? ` Reason: ${kycReason}` : ''}`,
+        },
+      });
+    }
 
     return res.status(200).json({ ok: true, kyc: updatedKyc });
   } catch (error) {

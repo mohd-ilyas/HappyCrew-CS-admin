@@ -8,6 +8,8 @@ function formatPackage(pkg) {
     title: pkg.name,
     description: pkg.description || '',
     price: String(pkg.price),
+    status: pkg.status || 'PENDING',
+    rejectionReason: pkg.rejectionReason || null,
   };
 }
 
