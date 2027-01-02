@@ -4,16 +4,21 @@ import { loginAdmin } from '../services/csApi';
 
 export default function LoginPage({ onLogin }) {
   const [role, setRole] = useState('CS_ADMIN'); // 'CS_ADMIN' | 'MASTER_ADMIN'
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
+  const [username, setUsername] = useState('CS ADMIN');
+  const [password, setPassword] = useState('happyride-cs');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   function handleRoleSwitch(nextRole) {
     setRole(nextRole);
     setError('');
-    setUsername('');
-    setPassword('');
+    if (nextRole === 'MASTER_ADMIN') {
+      setUsername('EVORES_MASTER_01');
+      setPassword('Ev0r3s#Master@2027!');
+    } else {
+      setUsername('CS ADMIN');
+      setPassword('happyride-cs');
+    }
   }
 
   async function handleSubmit(e) {
