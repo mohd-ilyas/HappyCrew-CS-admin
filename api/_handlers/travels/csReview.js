@@ -16,8 +16,9 @@ export default async function handler(req, res) {
       return sendError(res, 400, 'travelId is required');
     }
 
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(travelId);
     const partner = await travelsPrisma.travelPartner.findFirst({
-      where: { OR: [{ id: travelId }, { travelId }] },
+      where: isUuid ? { OR: [{ id: travelId }, { travelId }] } : { travelId },
     });
 
     if (!partner) {

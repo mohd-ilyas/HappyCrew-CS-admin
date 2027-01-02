@@ -22,10 +22,9 @@ export default async function handler(req, res) {
       return sendError(res, 400, 'status must be ACTIVE or BLOCKED');
     }
 
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(travelId);
     const existing = await travelsPrisma.travelPartner.findFirst({
-      where: {
-        OR: [{ id: travelId }, { travelId }],
-      },
+      where: isUuid ? { OR: [{ id: travelId }, { travelId }] } : { travelId },
     });
 
     if (!existing) {
