@@ -9,10 +9,10 @@ import kycByCrewIdHandler from './api/cs/kyc/[crewId].js';
 import crewIndexHandler from './api/cs/crew/index.js';
 import crewStatusHandler from './api/cs/crew/[crewId]/status.js';
 import crewVehiclesHandler from './api/cs/crew/[crewId]/vehicles.js';
-import authLoginHandler from './api/auth/login.js';
-import masterAdminsHandler from './api/master/admins.js';
-import travelsIndexHandler from './api/cs/travels/index.js';
-import travelsStatusHandler from './api/cs/travels/[travelId]/status.js';
+import authLoginHandler from './api/_handlers/auth/login.js';
+import masterAdminsHandler from './api/_handlers/master/admins.js';
+import travelsIndexHandler from './api/_handlers/travels/index.js';
+import travelsStatusHandler from './api/_handlers/travels/status.js';
 import deletedVehiclesHandler from './api/cs/deleted-vehicles.js';
 
 const app = express();

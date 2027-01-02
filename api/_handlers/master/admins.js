@@ -1,6 +1,6 @@
-import { setCors, sendError } from '../_lib/cors.js';
-import { requireAdmin } from '../_lib/adminAuth.js';
-import { formatAuditLog, getAuditLogs } from '../_lib/reviewStore.js';
+import { setCors, sendError } from '../../_lib/cors.js';
+import { requireAdmin } from '../../_lib/adminAuth.js';
+import { formatAuditLog, getAuditLogs } from '../../_lib/reviewStore.js';
 import {
   changeCsAdminPassword,
   createCsAdmin,
@@ -8,7 +8,7 @@ import {
   getCsAdminPassword,
   listCsAdmins,
   toggleCsAdminStatus,
-} from '../_lib/adminStore.js';
+} from '../../_lib/adminStore.js';
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;

@@ -1,6 +1,6 @@
-import { setCors, sendError } from '../_lib/cors.js';
-import { createAdminToken } from '../_lib/adminAuth.js';
-import { authenticateAdmin } from '../_lib/adminStore.js';
+import { setCors, sendError } from '../../_lib/cors.js';
+import { createAdminToken } from '../../_lib/adminAuth.js';
+import { authenticateAdmin } from '../../_lib/adminStore.js';
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
