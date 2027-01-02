@@ -876,9 +876,13 @@ export default function KycTrackerPage({
 
               {/* RC & Registration */}
               <div className="border border-black p-3 space-y-2.5">
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-3 gap-2.5">
                   <Field label="Vehicle Category" value={activeVehicleModal.vehicleCategory} />
                   <Field label="Sub Category (Bike/Scooty/Auto/Car)" value={activeVehicleModal.subCategory} />
+                  <Field
+                    label="Service Type (Commercial / Private)"
+                    value={activeVehicleModal.serviceTier || activeVehicleModal.commercialServiceType}
+                  />
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <Field label="RC Number" value={activeVehicleModal.rcNumber} />
