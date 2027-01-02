@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
-import prisma from '../../_lib/prisma.js';
+import travelsPrisma from '../../_lib/travelsPrisma.js';
 import { setCors, sendError } from '../../_lib/cors.js';
 import { createTravelToken } from '../../_lib/travelAuth.js';
-import { ensureTravelTables, formatTravelProfile } from '../../_lib/travelStore.js';
+import { formatTravelProfile } from '../../_lib/travelStore.js';
 
 function verifyPassword(plain, stored) {
   if (!stored) return false;
@@ -32,7 +32,6 @@ export default async function handler(req, res) {
   }
 
   try {
-    await ensureTravelTables();
     const { username, password } = req.body || {};
     const loginId = String(username || '').trim();
 
@@ -40,7 +39,7 @@ export default async function handler(req, res) {
       return sendError(res, 400, 'Username and password are required.');
     }
 
-    const partner = await prisma.travelPartner.findFirst({
+    const partner = await travelsPrisma.travelPartner.findFirst({
       where: {
         OR: [
           { username: { equals: loginId, mode: 'insensitive' } },
@@ -54,15 +53,19 @@ export default async function handler(req, res) {
       return sendError(res, 401, 'Invalid username or password.');
     }
 
-    if (partner.status === 'BLOCKED') {
+    if (partner.status !== 'ACTIVE') {
       return sendError(res, 403, 'Your travel partner account is blocked. Please contact support.');
     }
 
-    const token = createTravelToken(partner.id);
+    const updated = await travelsPrisma.travelPartner.update({
+      where: { id: partner.id },
+      data: { lastLoginAt: new Date() },
+    });
+
+    const token = createTravelToken(updated.id);
     return res.status(200).json({
-      ok: true,
       token,
-      partner: formatTravelProfile(partner),
+      partner: formatTravelProfile(updated),
     });
   } catch (err) {
     console.error('POST /api/travels/auth/login error:', err);

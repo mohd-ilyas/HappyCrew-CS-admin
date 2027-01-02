@@ -1,0 +1,211 @@
+// Isolated `travels` schema in the same Supabase PostgreSQL database
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/@prisma/travels-client"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum TravelStatus {
+  ACTIVE
+  BLOCKED
+}
+
+enum KycReviewStatus {
+  pending
+  approved
+  rejected
+}
+
+enum BusinessEntityType {
+  sole_proprietorship
+  llp
+  pvt_ltd
+  others
+}
+
+enum TravelServiceKey {
+  personal
+  weddings
+  office_purpose
+  round_trips
+  one_way_trips
+}
+
+enum TripCategory {
+  local
+  out_station
+}
+
+enum VehicleTypeKey {
+  hatchback
+  sedan
+  suv
+  mpv
+  caravan
+  others
+}
+
+enum PackageStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model TravelPartner {
+  id               String          @id @default(uuid()) @db.Uuid
+  travelId         String          @unique @map("travel_id")
+  travelName       String          @map("travel_name")
+  cityTown         String?         @map("city_town")
+  location         String?
+  email            String?         @unique
+  mobileNumber     String          @unique @map("mobile_number")
+  managerName      String?         @map("manager_name")
+  managerMobile    String?         @map("manager_mobile")
+  username         String          @unique
+  passwordHash     String          @map("password_hash")
+  status           TravelStatus    @default(ACTIVE)
+  onboardingStatus KycReviewStatus @default(pending) @map("onboarding_status")
+  rating           Decimal         @default(0.0) @db.Decimal(3, 2)
+  ratingCount      Int             @default(0) @map("rating_count")
+  createdByAdminId String?         @map("created_by_admin_id") @db.Uuid
+  lastLoginAt      DateTime?       @map("last_login_at") @db.Timestamptz(6)
+  createdAt        DateTime        @default(now()) @map("created_at")
+  updatedAt        DateTime        @updatedAt @map("updated_at")
+
+  kyc            TravelKyc?
+  services       TravelService[]
+  vehiclePricing TravelVehiclePricing[]
+  packages       TravelPackage[]
+  bookings       TravelBooking[]
+  notifications  TravelNotification[]
+
+  @@map("travel_partners")
+}
+
+model TravelKyc {
+  id                String             @id @default(uuid()) @db.Uuid
+  travelPartnerId   String             @unique @map("travel_partner_id") @db.Uuid
+  businessType      BusinessEntityType @map("business_type")
+  otherBusinessType String?            @map("other_business_type")
+  incorporationCert String?            @map("incorporation_cert")
+  businessPan       String?            @map("business_pan")
+  gstinNumber       String?            @map("gstin_number")
+  gstCert           String?            @map("gst_cert")
+  travelsLocation   String?            @map("travels_location")
+  kycStatus         KycReviewStatus    @default(pending) @map("kyc_status")
+  rejectionReason   String?            @map("rejection_reason")
+  reviewedByAdminId String?            @map("reviewed_by_admin_id") @db.Uuid
+  reviewedAt        DateTime?          @map("reviewed_at") @db.Timestamptz(6)
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+
+  partner TravelPartner @relation(fields: [travelPartnerId], references: [id], onDelete: Cascade)
+
+  @@map("travel_kyc")
+}
+
+model TravelService {
+  id              String           @id @default(uuid()) @db.Uuid
+  travelPartnerId String           @map("travel_partner_id") @db.Uuid
+  serviceKey      TravelServiceKey @map("service_key")
+  enabled         Boolean          @default(true)
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  partner TravelPartner @relation(fields: [travelPartnerId], references: [id], onDelete: Cascade)
+
+  @@unique([travelPartnerId, serviceKey])
+  @@map("travel_services")
+}
+
+model TravelVehiclePricing {
+  id              String           @id @default(uuid()) @db.Uuid
+  travelPartnerId String           @map("travel_partner_id") @db.Uuid
+  vehicleKey      VehicleTypeKey   @map("vehicle_key")
+  customName      String?          @map("custom_name")
+  vehicleEnabled  Boolean          @default(false) @map("vehicle_enabled")
+  tripCategory    TripCategory     @map("trip_category")
+  serviceKey      TravelServiceKey @map("service_key")
+  pricingEnabled  Boolean          @default(false) @map("pricing_enabled")
+  driverPrice     Decimal?         @map("driver_price") @db.Decimal(10, 2)
+  vehicleRent     Decimal?         @map("vehicle_rent") @db.Decimal(10, 2)
+  kmLimit         Int?             @map("km_limit")
+  pricePerKm      Decimal?         @map("price_per_km") @db.Decimal(10, 2)
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  partner TravelPartner @relation(fields: [travelPartnerId], references: [id], onDelete: Cascade)
+
+  @@unique([travelPartnerId, vehicleKey, customName, tripCategory, serviceKey])
+  @@map("travel_vehicle_pricing")
+}
+
+model TravelPackage {
+  id              String        @id @default(uuid()) @db.Uuid
+  travelPartnerId String        @map("travel_partner_id") @db.Uuid
+  serial          String
+  name            String
+  description     String?
+  price           Decimal       @db.Decimal(10, 2)
+  status          PackageStatus @default(PENDING)
+  rejectionReason String?       @map("rejection_reason")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  partner  TravelPartner   @relation(fields: [travelPartnerId], references: [id], onDelete: Cascade)
+  bookings TravelBooking[]
+
+  @@map("travel_packages")
+}
+
+model TravelBooking {
+  id              String            @id @default(uuid()) @db.Uuid
+  bookingCode     String            @unique @map("booking_code")
+  travelPartnerId String            @map("travel_partner_id") @db.Uuid
+  packageId       String?           @map("package_id") @db.Uuid
+  customerName    String            @map("customer_name")
+  customerMobile  String            @map("customer_mobile")
+  serviceKey      TravelServiceKey? @map("service_key")
+  vehicleKey      VehicleTypeKey?   @map("vehicle_key")
+  pickupLocation  String            @map("pickup_location")
+  dropLocation    String?           @map("drop_location")
+  pickupAt        DateTime          @map("pickup_at") @db.Timestamptz(6)
+  totalAmount     Decimal           @map("total_amount") @db.Decimal(10, 2)
+  status          BookingStatus     @default(PENDING)
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  partner TravelPartner  @relation(fields: [travelPartnerId], references: [id], onDelete: Cascade)
+  package TravelPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+
+  @@index([travelPartnerId, status])
+  @@map("travel_bookings")
+}
+
+model TravelNotification {
+  id              String   @id @default(uuid()) @db.Uuid
+  travelPartnerId String   @map("travel_partner_id") @db.Uuid
+  title           String
+  message         String
+  isRead          Boolean  @default(false) @map("is_read")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  partner TravelPartner @relation(fields: [travelPartnerId], references: [id], onDelete: Cascade)
+
+  @@index([travelPartnerId, isRead])
+  @@map("travel_notifications")
+}

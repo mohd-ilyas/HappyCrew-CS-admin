@@ -1,5 +1,6 @@
-import prisma from '../../_lib/prisma.js';
+import travelsPrisma from '../../_lib/travelsPrisma.js';
 import { setCors, sendError } from '../../_lib/cors.js';
+import { formatCsTravel } from '../../_lib/travelStore.js';
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
@@ -21,7 +22,7 @@ export default async function handler(req, res) {
       return sendError(res, 400, 'status must be ACTIVE or BLOCKED');
     }
 
-    const existing = await prisma.travelPartner.findFirst({
+    const existing = await travelsPrisma.travelPartner.findFirst({
       where: {
         OR: [{ id: travelId }, { travelId }],
       },
@@ -33,12 +34,17 @@ export default async function handler(req, res) {
 
     const nextStatus = rawStatus || (existing.status === 'ACTIVE' ? 'BLOCKED' : 'ACTIVE');
 
-    const updated = await prisma.travelPartner.update({
+    const updated = await travelsPrisma.travelPartner.update({
       where: { id: existing.id },
       data: { status: nextStatus },
+      include: {
+        kyc: true,
+        services: true,
+        packages: { orderBy: { createdAt: 'asc' } },
+      },
     });
 
-    return res.status(200).json({ ok: true, travel: updated });
+    return res.status(200).json({ ok: true, travel: formatCsTravel(updated) });
   } catch (error) {
     console.error('PATCH /api/cs/travels/:travelId/status error:', error);
     return sendError(res, 500, 'Failed to update travel partner status', error.message);

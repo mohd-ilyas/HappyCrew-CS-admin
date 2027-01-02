@@ -1,0 +1,77 @@
+import travelsPrisma from '../../_lib/travelsPrisma.js';
+import { setCors, sendError } from '../../_lib/cors.js';
+
+export default async function handler(req, res) {
+  if (setCors(req, res)) return;
+
+  if (req.method !== 'PATCH' && req.method !== 'POST') {
+    return sendError(res, 405, 'Method not allowed');
+  }
+
+  try {
+    const { travelId, packageId } = req.query;
+    const { status, rejectionReason } = req.body || {};
+
+    if (!travelId || typeof travelId !== 'string') {
+      return sendError(res, 400, 'travelId is required');
+    }
+
+    const partner = await travelsPrisma.travelPartner.findFirst({
+      where: { OR: [{ id: travelId }, { travelId }] },
+    });
+
+    if (!partner) {
+      return sendError(res, 404, 'Travel partner not found');
+    }
+
+    if (packageId) {
+      const normalized = String(status || '').trim().toUpperCase();
+      if (!['APPROVED', 'REJECTED', 'PENDING'].includes(normalized)) {
+        return sendError(res, 400, 'status must be APPROVED, REJECTED, or PENDING');
+      }
+
+      const pkg = await travelsPrisma.travelPackage.findFirst({
+        where: { id: String(packageId), travelPartnerId: partner.id },
+      });
+
+      if (!pkg) {
+        return sendError(res, 404, 'Travel package not found');
+      }
+
+      const updatedPkg = await travelsPrisma.travelPackage.update({
+        where: { id: pkg.id },
+        data: {
+          status: normalized,
+          rejectionReason: normalized === 'REJECTED' ? String(rejectionReason || '').trim() || null : null,
+        },
+      });
+
+      return res.status(200).json({ ok: true, package: updatedPkg });
+    }
+
+    const kycStatus = String(status || '').trim().toLowerCase();
+    if (!['approved', 'rejected', 'pending'].includes(kycStatus)) {
+      return sendError(res, 400, 'status must be approved, rejected, or pending');
+    }
+
+    const [updatedKyc] = await travelsPrisma.$transaction([
+      travelsPrisma.travelKyc.update({
+        where: { travelPartnerId: partner.id },
+        data: {
+          kycStatus,
+          rejectionReason: kycStatus === 'rejected' ? String(rejectionReason || '').trim() || null : null,
+          reviewedAt: new Date(),
+        },
+      }),
+      travelsPrisma.travelPartner.update({
+        where: { id: partner.id },
+        data: { onboardingStatus: kycStatus },
+      }),
+    ]);
+
+    return res.status(200).json({ ok: true, kyc: updatedKyc });
+  } catch (error) {
+    console.error('PATCH /api/cs/travels review error:', error);
+    return sendError(res, 500, 'Failed to review travel partner item', error.message);
+  }
+}

@@ -7,8 +7,8 @@
     "dev": "vite",
     "start": "node server.js",
     "build": "vite build",
-    "vercel-build": "prisma generate && vite build",
-    "postinstall": "prisma generate",
+    "vercel-build": "prisma generate && prisma generate --schema prisma/travels.prisma && vite build",
+    "postinstall": "prisma generate && prisma generate --schema prisma/travels.prisma",
     "lint": "oxlint",
     "preview": "vite preview"
   },

@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
-import prisma from './prisma.js';
+import travelsPrisma from './travelsPrisma.js';
 import { sendError } from './cors.js';
-import { ensureTravelTables } from './travelStore.js';
 
 const SESSION_DAYS = 30;
 
@@ -34,13 +33,12 @@ function readPartnerId(req) {
 }
 
 export async function requireTravelPartner(req, res) {
-  await ensureTravelTables();
   const id = readPartnerId(req);
   if (!id) {
     sendError(res, 401, 'Please sign in again.');
     return null;
   }
-  const partner = await prisma.travelPartner.findUnique({ where: { id } });
+  const partner = await travelsPrisma.travelPartner.findUnique({ where: { id } });
   if (!partner) {
     sendError(res, 401, 'Travel partner account not found.');
     return null;
@@ -49,5 +47,6 @@ export async function requireTravelPartner(req, res) {
     sendError(res, 403, 'Your travel partner account is blocked. Please contact support.');
     return null;
   }
+  req.travelPartnerId = partner.id;
   return partner;
 }

@@ -1,97 +1,81 @@
-import prisma from '../../_lib/prisma.js';
+import crypto from 'node:crypto';
+import travelsPrisma from '../../_lib/travelsPrisma.js';
 import { setCors, sendError } from '../../_lib/cors.js';
-import { ensureTravelTables } from '../../_lib/travelStore.js';
+import { formatCsTravel } from '../../_lib/travelStore.js';
 
-function formatTravel(t) {
-  return {
-    id: t.id,
-    travelId: t.travelId,
-    joinedOn: new Date(t.createdAt).toLocaleDateString('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    }),
-    travelName: (t.travelName || '').toUpperCase(),
-    cityTown: (t.cityTown || '—').toUpperCase(),
-    email: t.email || '—',
-    mobileNumber: t.mobileNumber || '',
-    managerName: (t.managerName || '—').toUpperCase(),
-    managerMobile: t.managerMobile || '—',
-    username: t.username || '',
-    businessType: t.businessType || 'PVT',
-    incorporationCert: t.incorporationCert || 'PENDING UPLOAD',
-    businessPan: t.businessPan || 'PENDING UPLOAD',
-    gstinNumber: t.gstinNumber || 'PENDING UPLOAD',
-    gstCert: t.gstCert || 'PENDING UPLOAD',
-    services: Array.isArray(t.services) && t.services.length > 0 ? t.services : ['INTERCITY 4W'],
-    packages: (t.packages || []).map((p, idx) => ({
-      id: p.id,
-      serial: p.serial || String(idx + 1).padStart(2, '0'),
-      name: p.name,
-      description: p.description || '',
-      price: p.price,
-      status: p.status || 'PENDING',
-    })),
-    status: t.status || 'ACTIVE',
-  };
+function hashPassword(password) {
+  const clean = String(password || '').trim();
+  if (!clean) {
+    const fallback = crypto.randomBytes(6).toString('hex');
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = crypto.scryptSync(fallback, salt, 64).toString('hex');
+    return `scrypt:${salt}:${hash}`;
+  }
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(clean, salt, 64).toString('hex');
+  return `scrypt:${salt}:${hash}`;
 }
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
 
   try {
-    await ensureTravelTables();
     if (req.method === 'GET') {
-      const rows = await prisma.travelPartner.findMany({
-        include: { packages: { orderBy: { createdAt: 'asc' } } },
+      const rows = await travelsPrisma.travelPartner.findMany({
+        include: {
+          kyc: true,
+          services: true,
+          packages: { orderBy: { createdAt: 'asc' } },
+        },
         orderBy: { createdAt: 'desc' },
       });
-      return res.status(200).json({ ok: true, travels: rows.map(formatTravel) });
+      return res.status(200).json({ ok: true, travels: rows.map(formatCsTravel) });
     }
 
     if (req.method === 'POST') {
       const {
         travelName,
         cityTown,
+        location,
         mobileNumber,
         email,
         managerName,
         managerMobile,
         username,
         password,
-        businessType,
-        services,
       } = req.body || {};
 
       if (!String(travelName || '').trim() || !String(mobileNumber || '').trim()) {
         return sendError(res, 400, 'Travel Name and Mobile Number are required.');
       }
 
-      const count = await prisma.travelPartner.count();
-      const nextNum = String(count + 1).padStart(4, '0');
-      const travelId = `TRV${nextNum}`;
+      const count = await travelsPrisma.travelPartner.count();
+      const nextNum = 1001 + count;
+      const travelId = `TRV-${nextNum}`;
       const cleanUsername = String(username || `trv_${nextNum}`).trim();
 
-      const created = await prisma.travelPartner.create({
+      const created = await travelsPrisma.travelPartner.create({
         data: {
           travelId,
           travelName: String(travelName).trim().toUpperCase(),
           cityTown: cityTown ? String(cityTown).trim().toUpperCase() : null,
+          location: location ? String(location).trim() : cityTown ? String(cityTown).trim() : null,
           mobileNumber: String(mobileNumber).trim(),
           email: email ? String(email).trim() : null,
           managerName: managerName ? String(managerName).trim().toUpperCase() : null,
           managerMobile: managerMobile ? String(managerMobile).trim() : null,
           username: cleanUsername,
-          passwordHash: password ? String(password) : null,
-          businessType: businessType || 'PVT',
-          services: Array.isArray(services) && services.length > 0 ? services : ['INTERCITY 4W'],
+          passwordHash: hashPassword(password),
           status: 'ACTIVE',
         },
-        include: { packages: true },
+        include: {
+          kyc: true,
+          services: true,
+          packages: true,
+        },
       });
 
-      return res.status(201).json({ ok: true, travel: formatTravel(created) });
+      return res.status(201).json({ ok: true, travel: formatCsTravel(created) });
     }
 
     return sendError(res, 405, 'Method not allowed');
