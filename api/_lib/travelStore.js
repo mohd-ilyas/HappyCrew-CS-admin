@@ -15,10 +15,22 @@ export function formatTravelProfile(partner) {
   };
 }
 
+const BUSINESS_LABEL_MAP = {
+  sole_proprietorship: 'SOLE',
+  llp: 'LLP',
+  pvt_ltd: 'PVT',
+  others: 'OTHERS',
+};
+
 export function formatCsTravel(t) {
   const enabledServices = Array.isArray(t.services)
     ? t.services.filter((s) => s.enabled !== false).map((s) => s.serviceKey)
     : [];
+
+  const rawBiz = t.kyc?.businessType;
+  const businessType = rawBiz
+    ? BUSINESS_LABEL_MAP[rawBiz] || String(rawBiz).toUpperCase()
+    : 'PENDING UPLOAD';
 
   return {
     id: t.id,
@@ -37,7 +49,7 @@ export function formatCsTravel(t) {
     managerName: (t.managerName || '—').toUpperCase(),
     managerMobile: t.managerMobile || '—',
     username: t.username || '',
-    businessType: t.kyc?.businessType || 'PVT',
+    businessType,
     incorporationCert: t.kyc?.incorporationCert || 'PENDING UPLOAD',
     businessPan: t.kyc?.businessPan || 'PENDING UPLOAD',
     gstinNumber: t.kyc?.gstinNumber || 'PENDING UPLOAD',

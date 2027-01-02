@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Eye, X, Plus } from 'lucide-react';
-import { createTravel, toggleTravelStatus } from '../services/csApi';
+import { createTravel, getTravels, toggleTravelStatus } from '../services/csApi';
 
 const EMPTY_FORM = {
   travelName: '',
@@ -35,6 +35,30 @@ export default function TravelsPage({ travelsList, setTravelsList }) {
   const [packagesModal, setPackagesModal] = useState(null); // travel row
   const [selectedPkg, setSelectedPkg] = useState(null);     // single package inspection
   const [busyId, setBusyId] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    const sync = async () => {
+      const latest = await getTravels();
+      if (!active || !Array.isArray(latest)) return;
+      setTravelsList(latest);
+      setDetailsModal((prev) =>
+        prev ? latest.find((t) => t.travelId === prev.travelId) || prev : null
+      );
+      setServicesModal((prev) =>
+        prev ? latest.find((t) => t.travelId === prev.travelId) || prev : null
+      );
+      setPackagesModal((prev) =>
+        prev ? latest.find((t) => t.travelId === prev.travelId) || prev : null
+      );
+    };
+    sync();
+    const timer = setInterval(sync, 5000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [setTravelsList]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
