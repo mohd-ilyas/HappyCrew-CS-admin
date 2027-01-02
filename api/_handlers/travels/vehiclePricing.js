@@ -23,6 +23,10 @@ function toOptionalInt(val) {
   return Number.isFinite(n) ? n : null;
 }
 
+function rowKey(vehicleKey, customName, tripCategory, serviceKey) {
+  return `${vehicleKey}::${customName || ''}::${tripCategory}::${serviceKey}`;
+}
+
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
 
@@ -36,65 +40,84 @@ export default async function handler(req, res) {
 
     const vehicles = Array.isArray(req.body?.vehicles) ? req.body.vehicles : [];
 
-    await travelsPrisma.$transaction(async (tx) => {
-      for (const v of vehicles) {
-        if (!v) continue;
-        const vehicleKey = toVehicleKey(v.id);
-        const customName =
-          v.isCustom || vehicleKey === 'others'
-            ? String(v.customName || v.name || '').trim() || null
-            : null;
-        const vehicleEnabled = Boolean(v.enabled);
+    const existingRows = await travelsPrisma.travelVehiclePricing.findMany({
+      where: { travelPartnerId: partner.id },
+    });
 
-        const entries = [
-          { tripCategory: 'local', serviceKey: 'personal', block: v.local?.personal },
-          { tripCategory: 'local', serviceKey: 'weddings', block: v.local?.wedding },
-          { tripCategory: 'local', serviceKey: 'office_purpose', block: v.local?.office },
-          { tripCategory: 'out_station', serviceKey: 'one_way_trips', block: v.outStation?.oneWay },
-          { tripCategory: 'out_station', serviceKey: 'round_trips', block: v.outStation?.roundTrip },
-        ];
+    const existingMap = new Map();
+    for (const row of existingRows) {
+      existingMap.set(
+        rowKey(row.vehicleKey, row.customName, row.tripCategory, row.serviceKey),
+        row
+      );
+    }
 
-        for (const { tripCategory, serviceKey, block } of entries) {
-          if (!block) continue;
-          const payload = {
-            vehicleEnabled,
-            pricingEnabled: Boolean(block.enabled),
-            driverPrice: toOptionalDecimal(block.driverPrice),
-            vehicleRent: toOptionalDecimal(block.vehicleRent),
-            kmLimit: toOptionalInt(block.kmLimit),
-            pricePerKm: toOptionalDecimal(block.pricePerKm),
-          };
+    const toCreate = [];
+    const toUpdate = [];
 
-          const existing = await tx.travelVehiclePricing.findFirst({
-            where: {
-              travelPartnerId: partner.id,
-              vehicleKey,
-              customName,
-              tripCategory,
-              serviceKey,
-            },
+    for (const v of vehicles) {
+      if (!v) continue;
+      const vehicleKey = toVehicleKey(v.id);
+      const customName =
+        v.isCustom || vehicleKey === 'others'
+          ? String(v.customName || v.name || '').trim() || null
+          : null;
+      const vehicleEnabled = Boolean(v.enabled);
+
+      const entries = [
+        { tripCategory: 'local', serviceKey: 'personal', block: v.local?.personal },
+        { tripCategory: 'local', serviceKey: 'weddings', block: v.local?.wedding },
+        { tripCategory: 'local', serviceKey: 'office_purpose', block: v.local?.office },
+        { tripCategory: 'out_station', serviceKey: 'one_way_trips', block: v.outStation?.oneWay },
+        { tripCategory: 'out_station', serviceKey: 'round_trips', block: v.outStation?.roundTrip },
+      ];
+
+      for (const { tripCategory, serviceKey, block } of entries) {
+        if (!block) continue;
+        const payload = {
+          vehicleEnabled,
+          pricingEnabled: Boolean(block.enabled),
+          driverPrice: toOptionalDecimal(block.driverPrice),
+          vehicleRent: toOptionalDecimal(block.vehicleRent),
+          kmLimit: toOptionalInt(block.kmLimit),
+          pricePerKm: toOptionalDecimal(block.pricePerKm),
+        };
+
+        const key = rowKey(vehicleKey, customName, tripCategory, serviceKey);
+        const existing = existingMap.get(key);
+
+        if (existing) {
+          toUpdate.push({ id: existing.id, data: payload });
+        } else {
+          toCreate.push({
+            travelPartnerId: partner.id,
+            vehicleKey,
+            customName,
+            tripCategory,
+            serviceKey,
+            ...payload,
           });
-
-          if (existing) {
-            await tx.travelVehiclePricing.update({
-              where: { id: existing.id },
-              data: payload,
-            });
-          } else {
-            await tx.travelVehiclePricing.create({
-              data: {
-                travelPartnerId: partner.id,
-                vehicleKey,
-                customName,
-                tripCategory,
-                serviceKey,
-                ...payload,
-              },
-            });
-          }
         }
       }
-    });
+    }
+
+    if (toCreate.length > 0) {
+      await travelsPrisma.travelVehiclePricing.createMany({
+        data: toCreate,
+        skipDuplicates: true,
+      });
+    }
+
+    if (toUpdate.length > 0) {
+      await Promise.all(
+        toUpdate.map((item) =>
+          travelsPrisma.travelVehiclePricing.update({
+            where: { id: item.id },
+            data: item.data,
+          })
+        )
+      );
+    }
 
     return res.status(200).json({ success: true });
   } catch (err) {
