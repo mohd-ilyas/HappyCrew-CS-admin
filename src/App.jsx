@@ -104,6 +104,10 @@ export default function App() {
   const [deletedAccounts, setDeletedAccounts] = useState([]);
   const [adminsList, setAdminsList] = useState([]);
   const suppressSyncUntilRef = useRef(0);
+  const activeTabRef = useRef(activeTab);
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
 
   const isMasterAdmin = session?.role === 'MASTER_ADMIN';
   const navItems = isMasterAdmin ? MASTER_ADMIN_NAV_ITEMS : CS_ADMIN_NAV_ITEMS;
@@ -158,18 +162,23 @@ export default function App() {
     const unsubscribe = subscribeToDriverRealtime(async () => {
       if (Date.now() < suppressSyncUntilRef.current) return;
       try {
+        // Only refresh what the open tab shows; other tabs load when they are opened
+        const tab = activeTabRef.current;
+        const showsOverview = tab === 'overview';
         const [kycData, historyData, crewData, deletedData] = await Promise.all([
-          getKycQueue(),
-          getKycHistory(),
-          getCrew(),
-          getDeletedRecords(),
+          isMasterAdmin ? null : getKycQueue(),
+          tab === 'kyc-history' ? getKycHistory() : null,
+          showsOverview || tab === 'crew-data' ? getCrew() : null,
+          showsOverview || tab === 'deleted-vehicles' ? getDeletedRecords() : null,
         ]);
         if (!cancelled && Date.now() >= suppressSyncUntilRef.current) {
-          setKycRecords(kycData);
-          setKycHistory(historyData);
-          setCrewList(crewData);
-          setDeletedVehicles(deletedData.vehicles);
-          setDeletedAccounts(deletedData.accounts);
+          if (kycData) setKycRecords(kycData);
+          if (historyData) setKycHistory(historyData);
+          if (crewData) setCrewList(crewData);
+          if (deletedData) {
+            setDeletedVehicles(deletedData.vehicles);
+            setDeletedAccounts(deletedData.accounts);
+          }
         }
       } catch {
         // ignore transient realtime sync errors

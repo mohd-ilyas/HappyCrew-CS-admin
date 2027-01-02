@@ -1,6 +1,7 @@
 // src/services/csApi.js
 import { SESSION_STORAGE_KEY } from '../data/csMockData';
-import { API_BASE } from '../lib/apiBase';
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
 export const SESSION_EXPIRED_EVENT = 'admin-session-expired';
 

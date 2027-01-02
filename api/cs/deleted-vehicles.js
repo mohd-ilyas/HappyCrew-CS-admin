@@ -1,4 +1,4 @@
-import prisma from '../_lib/prisma.js';
+import prisma, { runOnce } from '../_lib/prisma.js';
 import { setCors, sendError } from '../_lib/cors.js';
 import { DRIVER_FULL_INCLUDE } from '../_lib/driverLookup.js';
 import { formatDateTime, mapDriverToKycRecord, resolveDocUrlsMap } from '../_lib/mappers.js';
@@ -17,7 +17,7 @@ const OWNERSHIP_LABELS = {
   rent: 'RENT',
 };
 
-async function ensureDeletedTables() {
+const ensureDeletedTables = runOnce(async () => {
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS public.deleted_vehicles (
       id TEXT PRIMARY KEY,
@@ -55,7 +55,7 @@ async function ensureDeletedTables() {
       deleted_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
-}
+});
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;

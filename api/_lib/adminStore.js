@@ -1,6 +1,4 @@
-import prisma from './prisma.js';
-
-let adminTableEnsured = false;
+import prisma, { runOnce } from './prisma.js';
 
 const MASTER_USERNAME = (process.env.MASTER_ADMIN_USER || 'EVORES_MASTER_01').trim();
 const MASTER_PASSWORD = process.env.MASTER_ADMIN_PASS || 'Ev0r3s#Master@2027!';
@@ -12,8 +10,7 @@ const MASTER_ADMIN = {
   role: 'MASTER_ADMIN',
 };
 
-async function ensureAdminTable() {
-  if (adminTableEnsured) return;
+const ensureAdminTable = runOnce(async () => {
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS cs_admin_accounts (
       id TEXT PRIMARY KEY,
@@ -25,9 +22,7 @@ async function ensureAdminTable() {
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
-
-  adminTableEnsured = true;
-}
+});
 
 export async function authenticateAdmin(usernameInput, passwordInput, requestedRole) {
   const uname = String(usernameInput || '').trim().toUpperCase();

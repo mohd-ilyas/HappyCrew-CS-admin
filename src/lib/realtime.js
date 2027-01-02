@@ -1,8 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
-import { API_BASE } from './apiBase';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
 export const supabase =
   supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
@@ -19,15 +19,38 @@ const DRIVER_TABLES = [
 /**
  * Subscribe to real-time driver/KYC/vehicle/document changes.
  * Combines Supabase Realtime (postgres_changes), SSE, window focus sync,
- * and a 4-second visibility-aware background sync so data always stays live
+ * and a 5-second visibility-aware background sync so data always stays live
  * without manual page refreshes.
  */
-export function subscribeToDriverRealtime(onChange, { pollIntervalMs = 2500 } = {}) {
+export function subscribeToDriverRealtime(onChange, { pollIntervalMs = 5000 } = {}) {
   let debounceTimer = null;
+  let stopped = false;
+  let syncing = false;
+  let syncAgain = false;
+
+  // Never overlap syncs: on a slow server they would pile up and exhaust its connections
+  const sync = async ({ queue }) => {
+    if (stopped) return;
+    if (syncing) {
+      if (queue) syncAgain = true;
+      return;
+    }
+    syncing = true;
+    try {
+      await onChange();
+    } finally {
+      syncing = false;
+      if (syncAgain) {
+        syncAgain = false;
+        sync({ queue: true });
+      }
+    }
+  };
+
   const triggerSync = () => {
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
-      onChange();
+      sync({ queue: true });
     }, 200);
   };
 
@@ -49,7 +72,7 @@ export function subscribeToDriverRealtime(onChange, { pollIntervalMs = 2500 } = 
   let eventSource = null;
   if (typeof EventSource !== 'undefined' && !supabase) {
     try {
-      eventSource = new EventSource(`${API_BASE}/api/drivers/stream`);
+      eventSource = new EventSource(`${apiBaseUrl}/api/drivers/stream`);
       eventSource.addEventListener('snapshot', triggerSync);
     } catch {
       // ignore EventSource init failure
@@ -59,7 +82,7 @@ export function subscribeToDriverRealtime(onChange, { pollIntervalMs = 2500 } = 
   // 3. Always-on visibility-aware background sync (works even if Supabase Replication isn't toggled on)
   const pollId = setInterval(() => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-    onChange();
+    sync({ queue: false });
   }, pollIntervalMs);
 
   const handleFocus = () => triggerSync();
@@ -75,6 +98,7 @@ export function subscribeToDriverRealtime(onChange, { pollIntervalMs = 2500 } = 
   }
 
   return () => {
+    stopped = true;
     if (debounceTimer) clearTimeout(debounceTimer);
     clearInterval(pollId);
     if (typeof window !== 'undefined') {

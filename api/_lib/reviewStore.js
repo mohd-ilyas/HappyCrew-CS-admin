@@ -1,10 +1,7 @@
-import prisma from './prisma.js';
+import prisma, { runOnce } from './prisma.js';
 import { formatDateTime } from './mappers.js';
 
-let tableEnsured = false;
-
-async function ensureReviewTable() {
-  if (tableEnsured) return;
+const ensureReviewTable = runOnce(async () => {
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS cs_kyc_reviews (
       driver_id TEXT PRIMARY KEY,
@@ -30,8 +27,7 @@ async function ensureReviewTable() {
       ADD COLUMN IF NOT EXISTS admin_id TEXT,
       ADD COLUMN IF NOT EXISTS admin_name TEXT
   `);
-  tableEnsured = true;
-}
+});
 
 export async function appendAuditLog({ admin, driverId, crewId, fullName, section, action, reason = '' }) {
   try {
