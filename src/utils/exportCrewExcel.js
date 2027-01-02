@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { getFullKycRecordByCrewId } from '../services/csApi';
+import { getKycQueue } from '../services/csApi';
 
 // Column headers follow "excel format v2.xlsx".
 // `unverified: true` columns are checks the database does not store yet, so they stay empty.
@@ -48,7 +48,8 @@ function statusText(status) {
 const SHEETS = [
   {
     sheetName: 'Personal KYC',
-    getRows: (record) => [{ record }],
+    getRows: (records) =>
+      records.filter((r) => r.personalStatus === 'PENDING').map((record) => ({ record })),
     columns: [
       { header: 'crew ID', value: ({ record }) => record.crewId },
       { header: 'kyc status [pending/rejected/approved]', value: ({ record }) => statusText(record.personalStatus) },
@@ -76,7 +77,8 @@ const SHEETS = [
   },
   {
     sheetName: 'Bank KYC',
-    getRows: (record) => (record.bankStatus ? [{ record }] : []),
+    getRows: (records) =>
+      records.filter((r) => r.bankStatus === 'PENDING').map((record) => ({ record })),
     columns: [
       { header: 'Crew ID', value: ({ record }) => record.crewId },
       { header: 'status [Perfect / reject / approved]', value: ({ record }) => statusText(record.bankStatus) },
@@ -93,7 +95,12 @@ const SHEETS = [
   {
     sheetName: 'Vehicle KYC',
     // One row per vehicle, so a crew member with two vehicles gets two rows
-    getRows: (record) => (record.vehicles || []).map((vehicle) => ({ record, vehicle })),
+    getRows: (records) =>
+      records.flatMap((record) =>
+        (record.vehicles || [])
+          .filter((vehicle) => vehicle.status === 'PENDING')
+          .map((vehicle) => ({ record, vehicle }))
+      ),
     columns: [
       { header: 'Crew ID', value: ({ record }) => record.crewId },
       {
@@ -174,8 +181,7 @@ async function downloadWorkbook(workbook, filename) {
   URL.revokeObjectURL(downloadUrl);
 }
 
-function addKycSheet(workbook, { sheetName, getRows, columns }, record, onImageFailed) {
-  const rows = getRows(record);
+function addKycSheet(workbook, { sheetName, columns }, rows, onImageFailed) {
   const hasImages = columns.some((c) => c.image);
   const sheet = workbook.addWorksheet(sheetName, {
     views: [{ state: 'frozen', xSplit: 1, ySplit: 1 }],
@@ -257,25 +263,48 @@ function addKycSheet(workbook, { sheetName, getRows, columns }, record, onImageF
   return imageTasks;
 }
 
+// "Excel Report 02-01-2027 03-45 PM.xlsx" in IST; Windows does not allow ":" in file names
+function reportFileName(now) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    })
+      .formatToParts(now)
+      .map((part) => [part.type, part.value])
+  );
+  return `Excel Report ${parts.day}-${parts.month}-${parts.year} ${parts.hour}-${parts.minute} ${parts.dayPeriod}.xlsx`;
+}
+
 /**
- * Downloads one crew member's Personal, Bank and Vehicle KYC sheets, read fresh from the database.
- * @returns {Promise<{ failedImages: number }>}
+ * Downloads every pending KYC record, read fresh from the database.
+ * Each sheet lists the crew members whose own section is pending.
+ * @returns {Promise<{ rowCount: number, failedImages: number }>}
  */
-export async function exportCrewKycToExcel(crewId) {
-  const record = await getFullKycRecordByCrewId(crewId);
+export async function exportPendingKycToExcel() {
+  const records = await getKycQueue();
+  const sheets = SHEETS.map((config) => ({ config, rows: config.getRows(records) }));
+  const rowCount = sheets.reduce((total, { rows }) => total + rows.length, 0);
+  if (rowCount === 0) return { rowCount, failedImages: 0 };
+
+  const now = new Date();
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Happy Crew CS Admin';
-  workbook.created = new Date();
+  workbook.created = now;
 
   let failedImages = 0;
-  const imageTasks = SHEETS.flatMap((config) =>
-    addKycSheet(workbook, config, record, () => {
+  const imageTasks = sheets.flatMap(({ config, rows }) =>
+    addKycSheet(workbook, config, rows, () => {
       failedImages += 1;
     })
   );
   await runWithLimit(imageTasks, IMAGE_CONCURRENCY);
 
-  const safeName = (record.fullName || 'CREW').replace(/[^A-Z0-9]+/gi, '_').replace(/^_+|_+$/g, '');
-  await downloadWorkbook(workbook, `${record.crewId || 'CREW'}_${safeName}_KYC_Export.xlsx`);
-  return { failedImages };
+  await downloadWorkbook(workbook, reportFileName(now));
+  return { rowCount, failedImages };
 }

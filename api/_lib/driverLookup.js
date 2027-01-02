@@ -30,21 +30,37 @@ export async function findDriverByIdOrCrewId(key) {
   });
 }
 
-// Referral codes can be a crew ID, username or 10-digit mobile (same rule as app sign-up)
-export async function findReferrer(driver) {
-  const code = (driver.referralCode || '').trim();
-  if (!code) return null;
-  const digits = code.replace(/\D/g, '');
+// Returns (driver) => { referredBy, referredPersonStatus } for a list of drivers.
+// Referral codes can be a crew ID, username or 10-digit mobile (same rule as app sign-up).
+export async function buildReferralLookup(drivers, reviewsMap) {
+  const byKey = new Map();
+  if (drivers.some((d) => d.referralCode?.trim())) {
+    const candidates = await prisma.driverProfile.findMany({
+      select: { id: true, crewId: true, fullName: true, username: true, mobile: true },
+    });
+    for (const c of candidates) {
+      for (const key of [c.mobile, c.username, c.crewId]) {
+        if (key) byKey.set(key.trim().toLowerCase(), c);
+      }
+    }
+  }
 
-  return prisma.driverProfile.findFirst({
-    where: {
-      id: { not: driver.id },
-      OR: [
-        { crewId: { equals: code, mode: 'insensitive' } },
-        { username: { equals: code, mode: 'insensitive' } },
-        ...(digits.length === 10 ? [{ mobile: digits }] : []),
-      ],
-    },
-    select: { id: true, crewId: true, fullName: true },
-  });
+  return (driver) => {
+    const code = (driver.referralCode || '').trim();
+    const digits = code.replace(/\D/g, '');
+    const referrer =
+      byKey.get(code.toLowerCase()) || (digits.length === 10 ? byKey.get(digits) : null);
+    if (!referrer || referrer.id === driver.id) {
+      return { referredBy: code, referredPersonStatus: '' };
+    }
+    const details = reviewsMap[referrer.id]?.rejectionDetails || {};
+    return {
+      referredBy: `${referrer.crewId || referrer.id} (${(referrer.fullName || '').toUpperCase()})`,
+      referredPersonStatus: details.accountDeleted
+        ? 'DELETED'
+        : details.blocked
+          ? 'BLOCKED'
+          : 'ACTIVE',
+    };
+  };
 }

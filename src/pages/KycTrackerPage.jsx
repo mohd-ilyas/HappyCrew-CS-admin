@@ -5,7 +5,7 @@ import {
   toggleCrewStatus,
   updateKycStatusByCrewId,
 } from '../services/csApi';
-import { exportCrewKycToExcel } from '../utils/exportCrewExcel';
+import { exportPendingKycToExcel } from '../utils/exportCrewExcel';
 
 function isFriendsFamilyOwnership(value) {
   const normalized = String(value || '').trim().toLowerCase();
@@ -36,21 +36,22 @@ export default function KycTrackerPage({
   const [loadingModal, setLoadingModal] = useState(false);
   const [modalError, setModalError] = useState('');
   const [statusFilter, setStatusFilter] = useState('PENDING');
-  const [selectedExportCrewId, setSelectedExportCrewId] = useState('');
-  const [exportingCrew, setExportingCrew] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState('');
   const modalFetchSeqRef = useRef(0);
 
-  const handleExportCrew = async () => {
-    if (!selectedExportCrewId || exportingCrew) return;
-    setExportingCrew(true);
+  const handleExportPending = async () => {
+    if (exporting) return;
+    setExporting(true);
     setExportMessage('');
     // Each pause lasts 8s, so renew it to keep background sync from slowing the export
     onMutationStart?.();
     const pauseTimer = setInterval(() => onMutationStart?.(), 5000);
     try {
-      const { failedImages } = await exportCrewKycToExcel(selectedExportCrewId);
-      if (failedImages > 0) {
+      const { rowCount, failedImages } = await exportPendingKycToExcel();
+      if (rowCount === 0) {
+        setExportMessage('No pending KYC records to export.');
+      } else if (failedImages > 0) {
         setExportMessage(`Excel downloaded, but ${failedImages} image(s) failed to load. Try again.`);
       }
     } catch (err) {
@@ -58,7 +59,7 @@ export default function KycTrackerPage({
     } finally {
       clearInterval(pauseTimer);
       onMutationEnd?.();
-      setExportingCrew(false);
+      setExporting(false);
     }
   };
 
@@ -518,28 +519,15 @@ export default function KycTrackerPage({
 
           <span className="hidden sm:inline font-mono text-neutral-400">|</span>
 
-          <select
-            id="kyc-tracker-export-crew"
-            value={selectedExportCrewId}
-            onChange={(e) => setSelectedExportCrewId(e.target.value)}
-            aria-label="Select crew member to export"
-            className="border border-black bg-white px-2 py-0.5 font-mono text-[11px] uppercase cursor-pointer focus:outline-none max-w-[220px]"
-          >
-            <option value="">Select Crew to Export...</option>
-            {records.map((r) => (
-              <option key={r.crewId} value={r.crewId}>
-                {r.crewId} — {r.fullName}
-              </option>
-            ))}
-          </select>
           <button
             type="button"
-            disabled={!selectedExportCrewId || exportingCrew}
-            onClick={handleExportCrew}
+            disabled={exporting}
+            onClick={handleExportPending}
+            title="Download all pending KYC records"
             className="inline-flex items-center gap-1 border border-black bg-black text-white px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase cursor-pointer hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Download size={12} />
-            <span>{exportingCrew ? 'Exporting...' : 'Export Excel'}</span>
+            <span>{exporting ? 'Exporting...' : 'Export Excel'}</span>
           </button>
         </div>
       </div>

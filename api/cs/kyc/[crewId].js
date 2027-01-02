@@ -1,23 +1,9 @@
 import prisma from '../../_lib/prisma.js';
 import { setCors, sendError } from '../../_lib/cors.js';
-import { DRIVER_FULL_INCLUDE, findDriverByIdOrCrewId, findReferrer } from '../../_lib/driverLookup.js';
+import { DRIVER_FULL_INCLUDE, findDriverByIdOrCrewId } from '../../_lib/driverLookup.js';
 import { mapDriverToKycRecord, resolveDocUrlsMap } from '../../_lib/mappers.js';
 import { appendAuditLog, getReviewByDriverId, saveReview } from '../../_lib/reviewStore.js';
 import { sendPushNotificationToDriver } from '../../_lib/pushNotifications.js';
-
-async function getReferralInfo(driver) {
-  const referrer = await findReferrer(driver);
-  if (!referrer) return { referredBy: (driver.referralCode || '').trim(), referredPersonStatus: '' };
-  const { rejectionDetails } = await getReviewByDriverId(referrer.id);
-  return {
-    referredBy: `${referrer.crewId || referrer.id} (${(referrer.fullName || '').toUpperCase()})`,
-    referredPersonStatus: rejectionDetails?.accountDeleted
-      ? 'DELETED'
-      : rejectionDetails?.blocked
-        ? 'BLOCKED'
-        : 'ACTIVE',
-  };
-}
 
 export default async function handler(req, res) {
   if (setCors(req, res)) return;
@@ -30,14 +16,13 @@ export default async function handler(req, res) {
     if (!driver) return sendError(res, 404, `Driver not found for ${crewId}`);
 
     if (req.method === 'GET') {
-      const [signedUrlMap, review, referralInfo] = await Promise.all([
+      const [signedUrlMap, review] = await Promise.all([
         resolveDocUrlsMap(driver.documents || []),
         getReviewByDriverId(driver.id),
-        getReferralInfo(driver),
       ]);
       return res.status(200).json({
         ok: true,
-        record: { ...mapDriverToKycRecord({ ...driver, ...review }, signedUrlMap), ...referralInfo },
+        record: mapDriverToKycRecord({ ...driver, ...review }, signedUrlMap),
       });
     }
 

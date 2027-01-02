@@ -1,6 +1,6 @@
 import prisma from '../../_lib/prisma.js';
 import { setCors, sendError } from '../../_lib/cors.js';
-import { DRIVER_FULL_INCLUDE } from '../../_lib/driverLookup.js';
+import { buildReferralLookup, DRIVER_FULL_INCLUDE } from '../../_lib/driverLookup.js';
 import { formatDateTime, mapDriverToKycRecord, resolveDocUrlsMap } from '../../_lib/mappers.js';
 import { getAuditLogs, getReviewsMap } from '../../_lib/reviewStore.js';
 
@@ -160,17 +160,21 @@ export default async function handler(req, res) {
     ]);
 
     const allDocs = drivers.flatMap((d) => d.documents || []);
-    const signedUrlMap = await resolveDocUrlsMap(allDocs);
-    const mapped = drivers.map((d) =>
-      mapDriverToKycRecord(
+    const [signedUrlMap, getReferralInfo] = await Promise.all([
+      resolveDocUrlsMap(allDocs),
+      buildReferralLookup(drivers, reviewsMap),
+    ]);
+    const mapped = drivers.map((d) => ({
+      ...mapDriverToKycRecord(
         {
           ...d,
           rejectionReason: reviewsMap[d.id]?.rejectionReason || '',
           rejectionDetails: reviewsMap[d.id]?.rejectionDetails || {},
         },
         signedUrlMap
-      )
-    );
+      ),
+      ...getReferralInfo(d),
+    }));
 
     const activeMapped = mapped.filter((item) => !item.isDeleted);
 
