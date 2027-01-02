@@ -7,7 +7,7 @@ import {
   updateCrewVehicleStatus,
 } from '../services/csApi';
 
-export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
+export default function CrewDataPage({ crewList, onToggleCrewStatus, readOnly = false }) {
   const [searchQuery, setSearchQuery] = useState('');
 
   // Personal & Bank KYC read-only modals
@@ -151,8 +151,8 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
               <th className="p-2.5 border-r border-white/25 text-center">Bank KYC</th>
               <th className="p-2.5 border-r border-white/25 text-center">View Vehicles</th>
               <th className="p-2.5 border-r border-white/25">Referred by</th>
-              <th className="p-2.5 border-r border-white/25">Referred to</th>
-              <th className="p-2.5 text-center">Action</th>
+              <th className={readOnly ? 'p-2.5' : 'p-2.5 border-r border-white/25'}>Referred to</th>
+              {!readOnly && <th className="p-2.5 text-center">Action</th>}
             </tr>
           </thead>
           <tbody>
@@ -218,32 +218,34 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
                     </button>
                   </td>
                   <td className="p-2.5 border-r border-black">{c.referredBy}</td>
-                  <td className="p-2.5 border-r border-black">{c.referredTo}</td>
-                  <td className="p-2.5 text-center">
-                    {c.status === 'DELETED' ? (
-                      <span className="inline-block px-2.5 py-1 text-[10px] font-bold uppercase border border-black bg-neutral-200 text-black">
-                        Deleted
-                      </span>
-                    ) : (
-                      <button
-                        onClick={() => {
-                          if (c.status === 'ACTIVE') {
-                            setBlockAccountReason('');
-                            setBlockAccountModal(c);
-                          } else {
-                            onToggleCrewStatus(c.crewId, { status: 'ACTIVE', reason: '' });
-                          }
-                        }}
-                        className={`px-2.5 py-1 text-[10px] font-bold uppercase border border-black cursor-pointer ${
-                          c.status === 'ACTIVE'
-                            ? 'bg-white text-black hover:bg-black hover:text-white'
-                            : 'bg-black text-white'
-                        }`}
-                      >
-                        {c.status === 'ACTIVE' ? 'Block' : 'Unblock'}
-                      </button>
-                    )}
-                  </td>
+                  <td className={readOnly ? 'p-2.5' : 'p-2.5 border-r border-black'}>{c.referredTo}</td>
+                  {!readOnly && (
+                    <td className="p-2.5 text-center">
+                      {c.status === 'DELETED' ? (
+                        <span className="inline-block px-2.5 py-1 text-[10px] font-bold uppercase border border-black bg-neutral-200 text-black">
+                          Deleted
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            if (c.status === 'ACTIVE') {
+                              setBlockAccountReason('');
+                              setBlockAccountModal(c);
+                            } else {
+                              onToggleCrewStatus(c.crewId, { status: 'ACTIVE', reason: '' });
+                            }
+                          }}
+                          className={`px-2.5 py-1 text-[10px] font-bold uppercase border border-black cursor-pointer ${
+                            c.status === 'ACTIVE'
+                              ? 'bg-white text-black hover:bg-black hover:text-white'
+                              : 'bg-black text-white'
+                          }`}
+                        >
+                          {c.status === 'ACTIVE' ? 'Block' : 'Unblock'}
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))
             )}
@@ -448,37 +450,39 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus }) {
                 </div>
               )}
 
-              <div className="flex items-center gap-2 pt-2 border-t border-black">
-                {selectedVehicle.status === 'BLOCKED' ? (
-                  <button
-                    onClick={() =>
-                      applyVehicleDecision(
-                        crewVehiclesModal.crew.crewId,
-                        selectedVehicle.vehicleId,
-                        'APPROVED',
-                        ''
-                      )
-                    }
-                    className="w-full bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer"
-                  >
-                    Unblock Vehicle
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => {
-                      setReasonText('');
-                      setReasonModal({
-                        crewId: crewVehiclesModal.crew.crewId,
-                        vehicle: selectedVehicle,
-                        action: 'BLOCKED',
-                      });
-                    }}
-                    className="w-full border border-black py-2 font-bold uppercase hover:bg-black hover:text-white cursor-pointer"
-                  >
-                    Block Vehicle
-                  </button>
-                )}
-              </div>
+              {!readOnly && (
+                <div className="flex items-center gap-2 pt-2 border-t border-black">
+                  {selectedVehicle.status === 'BLOCKED' ? (
+                    <button
+                      onClick={() =>
+                        applyVehicleDecision(
+                          crewVehiclesModal.crew.crewId,
+                          selectedVehicle.vehicleId,
+                          'APPROVED',
+                          ''
+                        )
+                      }
+                      className="w-full bg-black text-white py-2 font-bold uppercase hover:bg-neutral-800 cursor-pointer"
+                    >
+                      Unblock Vehicle
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        setReasonText('');
+                        setReasonModal({
+                          crewId: crewVehiclesModal.crew.crewId,
+                          vehicle: selectedVehicle,
+                          action: 'BLOCKED',
+                        });
+                      }}
+                      className="w-full border border-black py-2 font-bold uppercase hover:bg-black hover:text-white cursor-pointer"
+                    >
+                      Block Vehicle
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

@@ -10,13 +10,21 @@ import KycHistoryPage from './pages/KycHistoryPage';
 import CrewDataPage from './pages/CrewDataPage';
 import TravelsPage from './pages/TravelsPage';
 import DeletedVehiclesPage from './pages/DeletedVehiclesPage';
+import ManageAdminsPage from './pages/ManageAdminsPage';
 import PlaceholderPage from './pages/PlaceholderPage';
-import { SESSION_STORAGE_KEY } from './data/csMockData';
+import {
+  CS_ADMIN_NAV_ITEMS,
+  MASTER_ADMIN_NAV_ITEMS,
+  SESSION_STORAGE_KEY,
+} from './data/csMockData';
 import { subscribeToDriverRealtime } from './lib/realtime';
 import {
   closeTicket,
+  createCsAdmin,
   createTravel,
+  deleteCsAdmin,
   getCrew,
+  getCsAdmins,
   getDeletedRecords,
   getKycHistory,
   getKycQueue,
@@ -25,6 +33,7 @@ import {
   replyTicket,
   submitKycDecision,
   toggleCrewStatus,
+  toggleCsAdminStatus,
   toggleTravelStatus,
 } from './services/csApi';
 
@@ -38,23 +47,41 @@ function readStoredSession() {
 }
 
 const PLACEHOLDER_META = {
+  'maps-services': {
+    num: '01',
+    label: "Map's Along Services",
+    description: 'Service zones, geofencing polygons, and active service coverage map.',
+    plannedEndpoint: 'GET /api/master/services/map • PATCH /api/master/services/zones',
+  },
+  wallet: {
+    num: '02',
+    label: 'Wallet',
+    description: 'Driver payouts, settlements, commission ledger, and wallet adjustments.',
+    plannedEndpoint: 'GET /api/master/wallet/ledger • POST /api/master/wallet/payout',
+  },
+  'ride-history': {
+    num: '03',
+    label: 'Ride History',
+    description: 'Completed, cancelled, and disputed rides across all service tiers.',
+    plannedEndpoint: 'GET /api/master/rides/history',
+  },
   'user-data': {
-    num: '05',
+    num: '04 / 06',
     label: 'User Data',
-    description: 'Customer rider directory, trip logs, and account moderation queue.',
+    description: 'Customer rider directory, trip logs, and view-only profile inspection.',
     plannedEndpoint: 'GET /api/cs/users • PATCH /api/cs/users/:userId/status',
   },
+  'track-ride': {
+    num: '07 / 08',
+    label: 'Track Ride',
+    description: 'Live active ride telemetry, driver GPS coordinates, and SOS alerts.',
+    plannedEndpoint: 'GET /api/ops/rides/live • WS /ws/track-ride',
+  },
   announcements: {
-    num: '08',
+    num: '09',
     label: 'Announcements',
     description: 'Broadcast operational alerts and policy updates to Crew and Travels.',
-    plannedEndpoint: 'GET /api/cs/announcements • POST /api/cs/announcements',
-  },
-  help: {
-    num: '09',
-    label: 'Help',
-    description: 'CS escalation playbooks, SLA guidelines, and internal SOP references.',
-    plannedEndpoint: 'GET /api/cs/help/sops',
+    plannedEndpoint: 'GET /api/master/announcements • POST /api/master/announcements',
   },
 };
 
@@ -71,7 +98,11 @@ export default function App() {
   const [travelsList, setTravelsList] = useState([]);
   const [deletedVehicles, setDeletedVehicles] = useState([]);
   const [deletedAccounts, setDeletedAccounts] = useState([]);
+  const [adminsList, setAdminsList] = useState([]);
   const suppressSyncUntilRef = useRef(0);
+
+  const isMasterAdmin = session?.role === 'MASTER_ADMIN';
+  const navItems = isMasterAdmin ? MASTER_ADMIN_NAV_ITEMS : CS_ADMIN_NAV_ITEMS;
 
   useEffect(() => {
     if (!session) return;
@@ -80,15 +111,23 @@ export default function App() {
     async function loadDashboardData() {
       setLoading(true);
       try {
-        const [ticketsRes, kycRes, kycHistoryRes, crewRes, travelsRes, deletedRes] =
-          await Promise.allSettled([
-            getTickets(),
-            getKycQueue(),
-            getKycHistory(),
-            getCrew(),
-            getTravels(),
-            getDeletedRecords(),
-          ]);
+        const [
+          ticketsRes,
+          kycRes,
+          kycHistoryRes,
+          crewRes,
+          travelsRes,
+          deletedRes,
+          adminsRes,
+        ] = await Promise.allSettled([
+          getTickets(),
+          getKycQueue(),
+          getKycHistory(),
+          getCrew(),
+          getTravels(),
+          getDeletedRecords(),
+          isMasterAdmin ? getCsAdmins() : Promise.resolve([]),
+        ]);
         if (!cancelled) {
           setTickets(ticketsRes.status === 'fulfilled' ? ticketsRes.value : []);
           setKycRecords(kycRes.status === 'fulfilled' ? kycRes.value : []);
@@ -101,6 +140,9 @@ export default function App() {
           setDeletedAccounts(
             deletedRes.status === 'fulfilled' ? deletedRes.value.accounts : []
           );
+          if (adminsRes.status === 'fulfilled') {
+            setAdminsList(adminsRes.value);
+          }
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -152,8 +194,10 @@ export default function App() {
           setDeletedAccounts(deletedData.accounts);
         })
         .catch(() => {});
+    } else if (activeTab === 'manage-admins' && isMasterAdmin) {
+      getCsAdmins().then(setAdminsList).catch(() => {});
     }
-  }, [activeTab, session]);
+  }, [activeTab, session, isMasterAdmin]);
 
   const openTickets = useMemo(
     () => tickets.filter((t) => t.status === 'OPEN'),
@@ -276,6 +320,21 @@ export default function App() {
     );
   }
 
+  async function handleCreateAdmin(payload) {
+    const created = await createCsAdmin(payload);
+    setAdminsList((prev) => [...prev, created]);
+  }
+
+  async function handleToggleAdminStatus(id) {
+    const updated = await toggleCsAdminStatus(id);
+    setAdminsList((prev) => prev.map((a) => (a.id === id ? updated : a)));
+  }
+
+  async function handleDeleteAdmin(id) {
+    await deleteCsAdmin(id);
+    setAdminsList((prev) => prev.filter((a) => a.id !== id));
+  }
+
   if (!session) {
     return <LoginPage onLogin={handleLogin} />;
   }
@@ -284,6 +343,7 @@ export default function App() {
     <div className="min-h-screen bg-white text-black font-sans flex flex-col selection:bg-black selection:text-white">
       <Header
         adminName={session.username}
+        role={session.role || 'CS_ADMIN'}
         onNavigateHome={() => {
           setActiveTab('overview');
           setMobileMenuOpen(false);
@@ -303,6 +363,7 @@ export default function App() {
       {/* Workspace (Desktop Sidebar + Mobile Drawer) */}
       <div className="flex-1 flex min-w-0">
         <Sidebar
+          navItems={navItems}
           activeTab={activeTab}
           onSelectTab={setActiveTab}
           openTicketsCount={openTickets.length}
@@ -320,10 +381,13 @@ export default function App() {
             <>
               {activeTab === 'overview' && (
                 <LandingPage
+                  role={session.role || 'CS_ADMIN'}
                   openTicketsCount={openTickets.length}
                   pendingKycCount={pendingKyc.length}
                   totalCrewCount={crewList.length}
                   travelsCount={travelsList.length}
+                  adminsCount={adminsList.length}
+                  deletedCount={deletedVehicles.length + deletedAccounts.length}
                   onNavigate={setActiveTab}
                 />
               )}
@@ -419,6 +483,16 @@ export default function App() {
                 <CrewDataPage
                   crewList={crewList}
                   onToggleCrewStatus={handleToggleCrewStatus}
+                  readOnly={isMasterAdmin}
+                />
+              )}
+
+              {activeTab === 'manage-admins' && isMasterAdmin && (
+                <ManageAdminsPage
+                  admins={adminsList}
+                  onCreateAdmin={handleCreateAdmin}
+                  onToggleAdminStatus={handleToggleAdminStatus}
+                  onDeleteAdmin={handleDeleteAdmin}
                 />
               )}
 

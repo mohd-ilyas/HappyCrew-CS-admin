@@ -2,6 +2,7 @@ import { LogOut, Menu, X } from 'lucide-react';
 
 export default function Header({
   adminName = 'CS ADMIN',
+  role = 'CS_ADMIN',
   onNavigateHome,
   onLogout,
   mobileMenuOpen = false,
@@ -43,7 +44,7 @@ export default function Header({
               PORTAL
             </span>
             <span className="bg-black text-white font-mono text-[7px] sm:text-[8px] font-bold px-1 py-0.5 uppercase">
-              CUSTOMER SUPPORT
+              {role === 'MASTER_ADMIN' ? 'MASTER ADMIN' : 'CUSTOMER SUPPORT'}
             </span>
           </div>
         </button>

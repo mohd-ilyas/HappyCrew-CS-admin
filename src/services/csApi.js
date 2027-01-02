@@ -37,6 +37,70 @@ export async function getDriverById(idOrCrewId) {
 }
 
 // ============================================================================
+// 0B. AUTH & MASTER ADMIN — MANAGE ADMINS
+// ============================================================================
+const DEFAULT_LOCAL_ACCOUNTS = [
+  { id: 'master-admin', name: 'MASTER ADMIN', username: 'EVORES_MASTER_01', password: 'Ev0r3s#Master@2027!', role: 'MASTER_ADMIN' },
+  { id: 'adm-001', name: 'CS ADMIN', username: 'CS ADMIN', password: 'happyride-cs', role: 'CS_ADMIN' },
+  { id: 'adm-002', name: 'ARAVIND', username: 'ARAVIND', password: 'aravind@123', role: 'CS_ADMIN' },
+  { id: 'adm-003', name: 'PRIYA', username: 'PRIYA', password: 'priya@123', role: 'CS_ADMIN' },
+];
+
+export async function loginAdmin({ username, password, role }) {
+  try {
+    const data = await apiRequest('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password, role }),
+    });
+    return data.user;
+  } catch (err) {
+    // Fallback if backend hasn't deployed /api/auth/login yet (404)
+    if (String(err?.message || '').includes('404')) {
+      const uname = String(username || '').trim().toUpperCase();
+      const pwd = String(password || '');
+      const match = DEFAULT_LOCAL_ACCOUNTS.find(
+        (a) =>
+          a.username === uname &&
+          a.password === pwd &&
+          (!role || a.role === role)
+      );
+      if (match) {
+        return { id: match.id, name: match.name, username: match.username, role: match.role };
+      }
+    }
+    throw err;
+  }
+}
+
+export async function getCsAdmins() {
+  const data = await apiRequest('/api/master/admins');
+  return data.admins || [];
+}
+
+export async function createCsAdmin(payload) {
+  const data = await apiRequest('/api/master/admins', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return data.admin;
+}
+
+export async function toggleCsAdminStatus(id) {
+  const data = await apiRequest('/api/master/admins', {
+    method: 'PATCH',
+    body: JSON.stringify({ id }),
+  });
+  return data.admin;
+}
+
+export async function deleteCsAdmin(id) {
+  const data = await apiRequest(`/api/master/admins?id=${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  return data;
+}
+
+// ============================================================================
 // 1. TICKETS (01 Ticket Tracker & 02 Ticket History)
 // ============================================================================
 export async function getTickets() {

@@ -1,7 +1,8 @@
 import { ArrowUpRight, X } from 'lucide-react';
-import { NAV_ITEMS } from '../data/csMockData';
+import { CS_ADMIN_NAV_ITEMS } from '../data/csMockData';
 
 export default function Sidebar({
+  navItems = CS_ADMIN_NAV_ITEMS,
   activeTab,
   onSelectTab,
   openTicketsCount,
@@ -25,7 +26,7 @@ export default function Sidebar({
       <div className="flex items-center justify-between px-3 py-2 border-b border-black font-mono text-[10px] font-bold uppercase tracking-wider bg-neutral-100">
         <span>NAVIGATION INDEX</span>
         <div className="flex items-center gap-2">
-          <span>00–10</span>
+          <span>00–{String(Math.max(navItems.length - 1, 0)).padStart(2, '0')}</span>
           {onCloseMobile && (
             <button
               type="button"
@@ -40,7 +41,7 @@ export default function Sidebar({
       </div>
 
       <nav className="flex-1 overflow-y-auto">
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const isActive = activeTab === item.id;
           const badge = getBadge(item.id);
 

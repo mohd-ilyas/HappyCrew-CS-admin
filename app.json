@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "c828d69e-6aa7-446d-b70d-71209f999d12"
+      }
+    },
+    "android": {
+      "package": "com.evorestechnology.happycrewcsadmin"
+    }
+  }
+}

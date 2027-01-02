@@ -1,46 +1,85 @@
 import { ArrowUpRight, MessageSquare, ShieldCheck } from 'lucide-react';
 
 export default function LandingPage({
+  role = 'CS_ADMIN',
   openTicketsCount,
   pendingKycCount,
   totalCrewCount,
   travelsCount,
+  adminsCount = 0,
+  deletedCount = 0,
   onNavigate,
 }) {
-  const kpiCards = [
-    {
-      num: '01',
-      title: 'Open Tickets',
-      value: String(openTicketsCount).padStart(2, '0'),
-      meta: 'ACTIVE SUPPORT QUEUE',
-      target: 'ticket-tracker',
-      icon: MessageSquare,
-    },
-    {
-      num: '03',
-      title: 'Pending KYC',
-      value: String(pendingKycCount).padStart(2, '0'),
-      meta: 'AWAITING VERIFICATION',
-      target: 'kyc-tracker',
-      icon: ShieldCheck,
-    },
-    {
-      num: '06',
-      title: 'Total Crew',
-      value: String(totalCrewCount).padStart(2, '0'),
-      meta: 'REGISTERED DRIVERS',
-      target: 'crew-data',
-      icon: ArrowUpRight,
-    },
-    {
-      num: '07',
-      title: 'Travels Partners',
-      value: String(travelsCount).padStart(2, '0'),
-      meta: 'FLEET AGENCIES',
-      target: 'travels',
-      icon: ArrowUpRight,
-    },
-  ];
+  const kpiCards =
+    role === 'MASTER_ADMIN'
+      ? [
+          {
+            num: '05',
+            title: 'Crew Data',
+            value: String(totalCrewCount).padStart(2, '0'),
+            meta: 'VIEW ONLY DIRECTORY',
+            target: 'crew-data',
+            icon: ArrowUpRight,
+          },
+          {
+            num: '06',
+            title: 'Travels Partners',
+            value: String(travelsCount).padStart(2, '0'),
+            meta: 'FLEET AGENCIES',
+            target: 'travels',
+            icon: ArrowUpRight,
+          },
+          {
+            num: '07',
+            title: 'Manage Admins',
+            value: String(adminsCount).padStart(2, '0'),
+            meta: 'CS ADMIN ACCOUNTS',
+            target: 'manage-admins',
+            icon: ShieldCheck,
+          },
+          {
+            num: '08',
+            title: 'Track Ride',
+            value: 'LIVE',
+            meta: 'REAL-TIME MONITORING',
+            target: 'track-ride',
+            icon: ArrowUpRight,
+          },
+        ]
+      : [
+          {
+            num: '01',
+            title: 'Open Tickets',
+            value: String(openTicketsCount).padStart(2, '0'),
+            meta: 'ACTIVE SUPPORT QUEUE',
+            target: 'ticket-tracker',
+            icon: MessageSquare,
+          },
+          {
+            num: '03',
+            title: 'Pending KYC',
+            value: String(pendingKycCount).padStart(2, '0'),
+            meta: 'AWAITING VERIFICATION',
+            target: 'kyc-tracker',
+            icon: ShieldCheck,
+          },
+          {
+            num: '05',
+            title: 'Total Crew',
+            value: String(totalCrewCount).padStart(2, '0'),
+            meta: 'REGISTERED DRIVERS',
+            target: 'crew-data',
+            icon: ArrowUpRight,
+          },
+          {
+            num: '08',
+            title: 'Deleted Records',
+            value: String(deletedCount).padStart(2, '0'),
+            meta: 'ACCOUNTS & VEHICLES',
+            target: 'deleted-vehicles',
+            icon: ArrowUpRight,
+          },
+        ];
 
   return (
     <div>

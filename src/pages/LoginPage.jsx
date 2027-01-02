@@ -1,23 +1,54 @@
 import { useState } from 'react';
 import { ShieldCheck, ArrowUpRight } from 'lucide-react';
+import { loginAdmin } from '../services/csApi';
 
 export default function LoginPage({ onLogin }) {
+  const [role, setRole] = useState('CS_ADMIN'); // 'CS_ADMIN' | 'MASTER_ADMIN'
   const [username, setUsername] = useState('CS ADMIN');
   const [password, setPassword] = useState('happyride-cs');
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  function handleSubmit(e) {
+  function handleRoleSwitch(nextRole) {
+    setRole(nextRole);
+    setError('');
+    if (nextRole === 'MASTER_ADMIN') {
+      setUsername('');
+      setPassword('');
+    } else {
+      setUsername('CS ADMIN');
+      setPassword('happyride-cs');
+    }
+  }
+
+  async function handleSubmit(e) {
     e.preventDefault();
     const trimmedUser = username.trim();
     if (!trimmedUser || !password.trim()) {
-      setError('USERNAME / CS ID AND PASSWORD ARE REQUIRED.');
+      setError('USERNAME AND PASSWORD ARE REQUIRED.');
       return;
     }
     setError('');
-    onLogin({
-      username: trimmedUser.toUpperCase(),
-      loggedInAt: new Date().toISOString(),
-    });
+    setSubmitting(true);
+
+    try {
+      const user = await loginAdmin({
+        username: trimmedUser,
+        password: password.trim(),
+        role,
+      });
+      onLogin({
+        id: user.id,
+        name: user.name,
+        username: user.username,
+        role: user.role,
+        loggedInAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      setError((err.message || 'INVALID CREDENTIALS.').toUpperCase());
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -42,7 +73,7 @@ export default function LoginPage({ onLogin }) {
                   PORTAL
                 </span>
                 <span className="bg-black text-white font-mono text-[9px] font-bold px-1.5 py-0.5 uppercase">
-                  CUSTOMER SUPPORT
+                  {role === 'MASTER_ADMIN' ? 'MASTER ADMIN' : 'CUSTOMER SUPPORT'}
                 </span>
               </div>
             </div>
@@ -53,11 +84,37 @@ export default function LoginPage({ onLogin }) {
           <form onSubmit={handleSubmit} className="p-5 space-y-4 font-mono">
             <div>
               <h1 className="font-sans text-lg font-black uppercase tracking-tight">
-                CS ADMIN SIGN IN
+                {role === 'MASTER_ADMIN' ? 'MASTER ADMIN SIGN IN' : 'CS ADMIN SIGN IN'}
               </h1>
               <p className="text-[10px] uppercase text-neutral-600 mt-0.5">
-                ENTER CREDENTIALS TO ACCESS OPERATIONS DASHBOARD
+                SELECT ROLE AND ENTER CREDENTIALS TO ACCESS DASHBOARD
               </p>
+            </div>
+
+            {/* Role Switcher */}
+            <div className="grid grid-cols-2 border border-black">
+              <button
+                type="button"
+                onClick={() => handleRoleSwitch('CS_ADMIN')}
+                className={`py-2 text-[10px] font-bold uppercase cursor-pointer transition-colors ${
+                  role === 'CS_ADMIN'
+                    ? 'bg-black text-white'
+                    : 'bg-white text-black hover:bg-neutral-100'
+                }`}
+              >
+                CS Admin
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRoleSwitch('MASTER_ADMIN')}
+                className={`py-2 text-[10px] font-bold uppercase border-l border-black cursor-pointer transition-colors ${
+                  role === 'MASTER_ADMIN'
+                    ? 'bg-black text-white'
+                    : 'bg-white text-black hover:bg-neutral-100'
+                }`}
+              >
+                Master Admin
+              </button>
             </div>
 
             {error && (
@@ -71,14 +128,14 @@ export default function LoginPage({ onLogin }) {
                 htmlFor="cs-username"
                 className="block text-[10px] font-bold uppercase mb-1"
               >
-                Username / CS ID
+                {role === 'MASTER_ADMIN' ? 'Master Admin ID' : 'Username / CS ID'}
               </label>
               <input
                 id="cs-username"
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="CS ADMIN"
+                placeholder={role === 'MASTER_ADMIN' ? 'ENTER MASTER ADMIN ID' : 'CS ADMIN'}
                 className="w-full border border-black px-3 py-2 text-xs uppercase bg-white focus:outline-none focus:bg-neutral-50"
                 autoComplete="username"
               />
@@ -104,9 +161,10 @@ export default function LoginPage({ onLogin }) {
 
             <button
               type="submit"
-              className="w-full flex items-center justify-center gap-2 bg-black text-white border border-black py-2.5 text-xs font-bold uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-neutral-800 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-colors cursor-pointer"
+              disabled={submitting}
+              className="w-full flex items-center justify-center gap-2 bg-black text-white border border-black py-2.5 text-xs font-bold uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-neutral-800 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-colors cursor-pointer disabled:opacity-50"
             >
-              <span>Sign In</span>
+              <span>{submitting ? 'Signing In...' : 'Sign In'}</span>
               <ArrowUpRight size={14} />
             </button>
           </form>
