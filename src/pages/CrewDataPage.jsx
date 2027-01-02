@@ -324,9 +324,13 @@ export default function CrewDataPage({ crewList, onToggleCrewStatus, readOnly = 
             <div className="p-4 space-y-4 font-mono text-xs">
               {/* RC & Vehicle Specs */}
               <div className="border border-black p-3 space-y-2.5">
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-3 gap-2.5">
                   <CrewField label="Vehicle Category" value={selectedVehicle.vehicleTypeSelected} />
                   <CrewField label="Sub Category" value={selectedVehicle.subCategory || selectedVehicle.vehicleType} />
+                  <CrewField
+                    label="Service Type (Commercial / Private)"
+                    value={selectedVehicle.serviceTier || selectedVehicle.commercialServiceType}
+                  />
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <CrewField label="RC Number" value={selectedVehicle.rcNumber} />

@@ -31,6 +31,8 @@ const EXACT_LABEL_MAP = {
   fuelHybrid: 'Hybrid',
   acYes: 'Yes',
   acNo: 'No',
+  commercial_vehicle: 'Commercial Vehicle',
+  private_vehicle: 'Private Vehicle',
   own: 'OWN',
   friends_family: 'FRIENDS / FAMILY',
   rent: 'RENT',
@@ -303,6 +305,7 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
 
     return mapVehicleToCrewVehicle(v, driver.documents || [], signedUrlMap, idx, {
       status: vStatus,
+      serviceTier: driver.serviceTier,
       reason:
         vStatus === 'REJECTED' || vStatus === 'BLOCKED'
           ? v.rejectionReason || rev?.reason || ''
@@ -400,6 +403,10 @@ export function mapDriverToKycRecord(driver, signedUrlMap = {}) {
           vehicleId: primaryVehicle.id,
           vehicleType: formatExactLabel(primaryVehicle.category),
           vehicleCategory: formatExactLabel(primaryVehicle.category),
+          serviceTier: formatExactLabel(
+            primaryVehicle.commercialServiceType || driver.serviceTier || ''
+          ),
+          commercialServiceType: formatExactLabel(primaryVehicle.commercialServiceType || ''),
           subCategory: formatExactLabel(
             primaryVehicle.bikeModel ||
               primaryVehicle.carCategory ||
@@ -662,6 +669,10 @@ export function mapVehicleToCrewVehicle(
     shortType: mapShortVehicleType(vehicle.category),
     vehicleTypeSelected: formatExactLabel(vehicle.category) || '—',
     vehicleCategory: formatExactLabel(vehicle.category),
+    serviceTier: formatExactLabel(
+      vehicle.commercialServiceType || vehicleReview?.serviceTier || ''
+    ),
+    commercialServiceType: formatExactLabel(vehicle.commercialServiceType || ''),
     vehicleType: modelLabel,
     regNumber: vehicle.rcNumber || '—',
     vehicleId: vehicle.id,

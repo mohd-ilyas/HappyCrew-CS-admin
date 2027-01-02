@@ -13,8 +13,8 @@ export default function LoginPage({ onLogin }) {
     setRole(nextRole);
     setError('');
     if (nextRole === 'MASTER_ADMIN') {
-      setUsername('');
-      setPassword('');
+      setUsername('EVORES_MASTER_01');
+      setPassword('Ev0r3s#Master@2027!');
     } else {
       setUsername('CS ADMIN');
       setPassword('happyride-cs');
