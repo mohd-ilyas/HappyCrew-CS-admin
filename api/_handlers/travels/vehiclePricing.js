@@ -52,17 +52,17 @@ export default async function handler(req, res) {
       );
     }
 
+    const activeKeys = new Set();
     const toCreate = [];
     const toUpdate = [];
 
     for (const v of vehicles) {
-      if (!v) continue;
+      if (!v || !v.enabled) continue;
       const vehicleKey = toVehicleKey(v.id);
       const customName =
         v.isCustom || vehicleKey === 'others'
           ? String(v.customName || v.name || '').trim() || null
           : null;
-      const vehicleEnabled = Boolean(v.enabled);
 
       const entries = [
         { tripCategory: 'local', serviceKey: 'personal', block: v.local?.personal },
@@ -73,19 +73,21 @@ export default async function handler(req, res) {
       ];
 
       for (const { tripCategory, serviceKey, block } of entries) {
-        if (!block) continue;
+        if (!block || !block.enabled) continue;
+
+        const key = rowKey(vehicleKey, customName, tripCategory, serviceKey);
+        activeKeys.add(key);
+
         const payload = {
-          vehicleEnabled,
-          pricingEnabled: Boolean(block.enabled),
+          vehicleEnabled: true,
+          pricingEnabled: true,
           driverPrice: toOptionalDecimal(block.driverPrice),
           vehicleRent: toOptionalDecimal(block.vehicleRent),
           kmLimit: toOptionalInt(block.kmLimit),
           pricePerKm: toOptionalDecimal(block.pricePerKm),
         };
 
-        const key = rowKey(vehicleKey, customName, tripCategory, serviceKey);
         const existing = existingMap.get(key);
-
         if (existing) {
           toUpdate.push({ id: existing.id, data: payload });
         } else {
@@ -99,6 +101,16 @@ export default async function handler(req, res) {
           });
         }
       }
+    }
+
+    const toDeleteIds = existingRows
+      .filter((row) => !activeKeys.has(rowKey(row.vehicleKey, row.customName, row.tripCategory, row.serviceKey)))
+      .map((row) => row.id);
+
+    if (toDeleteIds.length > 0) {
+      await travelsPrisma.travelVehiclePricing.deleteMany({
+        where: { id: { in: toDeleteIds } },
+      });
     }
 
     if (toCreate.length > 0) {
