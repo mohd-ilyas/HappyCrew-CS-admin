@@ -16,8 +16,8 @@ export default async function handler(req, res) {
       return sendError(res, 400, 'travelId is required');
     }
 
-    const normalized = String(status || '').trim().toUpperCase();
-    if (!['ACTIVE', 'BLOCKED'].includes(normalized)) {
+    const rawStatus = String(status || '').trim().toUpperCase();
+    if (rawStatus && !['ACTIVE', 'BLOCKED'].includes(rawStatus)) {
       return sendError(res, 400, 'status must be ACTIVE or BLOCKED');
     }
 
@@ -31,9 +31,11 @@ export default async function handler(req, res) {
       return sendError(res, 404, 'Travel partner not found');
     }
 
+    const nextStatus = rawStatus || (existing.status === 'ACTIVE' ? 'BLOCKED' : 'ACTIVE');
+
     const updated = await prisma.travelPartner.update({
       where: { id: existing.id },
-      data: { status: normalized },
+      data: { status: nextStatus },
     });
 
     return res.status(200).json({ ok: true, travel: updated });
